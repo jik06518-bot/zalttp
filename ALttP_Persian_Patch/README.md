@@ -35,7 +35,10 @@ python3 tools/smoke.py /path/to/snes9x_libretro.so build/test.sfc build/screensh
 
 The build produces a local test image and checks the BPS by applying it
 back to the verified source. For matching rasterization, the reference
-build used Pillow 13.0.0, libraqm 0.11.0. The optional TSV export includes
+build used Pillow 13.0.0, libraqm 0.11.0. Translation responses from the text handoff can be checked with
+`python3 -m tools.import_translation /path/to/your-game.zip response.json`.
+The tool writes a proposed merge and a review report under `build/`.
+The optional TSV export includes
 all 397 source entries for editing and reviewing offline; only Persian
 lines and control tokens are stored in the repository.
 

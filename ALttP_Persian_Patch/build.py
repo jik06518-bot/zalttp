@@ -101,7 +101,18 @@ def encode_tiles(image, threshold, hud_palette=False):
     return bytes(tiles)
 
 
-def message_record(tokens, font, address):
+def compact_line(pixels):
+    """Trim left padding and interleave the two 8×8 tiles in each column."""
+    row_bytes = WIDTH * 2
+    columns = [
+        pixels[offset:offset + 16] + pixels[row_bytes + offset:row_bytes + offset + 16]
+        for offset in range(0, row_bytes, 16)
+    ]
+    first = next((index for index, col in enumerate(columns) if any(col)), len(columns) - 1)
+    return struct.pack("<H", first * 16) + b"".join(columns[first:])
+
+
+def encode_message(tokens, font):
     stream = bytearray()
     lines = []
     can_draw = True
@@ -115,11 +126,18 @@ def message_record(tokens, font, address):
                 raise ValueError("Each bitmap needs its own row or scroll command")
             can_draw = False
             stream.append(len(lines))
-            lines.append(rasterize(token, font))
+            lines.append(compact_line(rasterize(token, font)))
     stream.append(0x7F)
+    return stream, lines
+
+
+def message_record(stream, lines, address):
     stream_at = address + 2 + len(lines) * 2
-    glyphs_at = stream_at + len(stream)
-    pointers = [stream_at, *(glyphs_at + i * WIDTH * HEIGHT // 4 for i in range(len(lines)))]
+    pointer = stream_at + len(stream)
+    pointers = [stream_at]
+    for line in lines:
+        pointers.append(pointer)
+        pointer += len(line)
     return struct.pack(f"<{len(pointers)}H", *pointers) + stream + b"".join(lines)
 
 
@@ -142,15 +160,16 @@ def assemble(source, messages, asar, scratch):
     pointers = bytearray(MESSAGE_COUNT * 4)
     slot, used = 0x21, 0
     for index, tokens in sorted(messages.items()):
-        blob = message_record(tokens, font, 0)
-        if len(blob) > BANK_SIZE:
+        stream, lines = encode_message(tokens, font)
+        size = 2 + 2 * len(lines) + len(stream) + sum(map(len, lines))
+        if size > BANK_SIZE:
             raise ValueError(f"Message {index} exceeds its bank")
-        if used + len(blob) > BANK_SIZE:
+        if used + size > BANK_SIZE:
             slot, used = slot + 1, 0
         if slot >= len(target) // BANK_SIZE:
             raise ValueError("Translation data exceeds the expanded ROM")
         address = 0x8000 + used
-        blob = message_record(tokens, font, address)
+        blob = message_record(stream, lines, address)
         struct.pack_into("<HH", pointers, index * 4, address, 0x80 | slot)
         offset = slot * BANK_SIZE + used
         target[offset:offset + len(blob)] = blob

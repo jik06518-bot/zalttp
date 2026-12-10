@@ -55,7 +55,12 @@ DispatchMessage:
 DrawMessage:
     rep #$30
     jsr FindMessage
-    beq .original
+    bne .translated
+    sep #$20
+    ldx.w $1CD9
+    jml $8ECABD
+
+.translated:
     sta $00
     lda.l DialogueTable+2,x
     sta $02
@@ -69,28 +74,81 @@ DrawMessage:
     tay
     lda [$00],y          ; Read this token's per-message line pointer.
     sta $00
+    lda [$00]            ; Leftmost occupied column, expressed in bytes.
+    sta $04
 
     ldx.w $0722
     lda.l LineOffsets,x
+    sta $06
+    lda.w $0724
+    bne .draw_column
+
+    ; Reset this line once. Some scripts explicitly reuse an occupied row.
+    lda.w #$0150
+    sta.w $0724          ; Next column starts just to the left of this offset.
+    ldx $06
+    ldy.w #$02A0
+    lda.w #0
+.clear:
+    sta.l $7F0000,x
+    inx
+    inx
+    dey
+    dey
+    bne .clear
+
+.draw_column:
+    lda.w $0724
+    sec
+    sbc.w #16
+    sta.w $0724
+    sec
+    sbc $04
+    asl                  ; Each column contains two interleaved tiles.
+    inc
+    inc
+    tay
+    lda.w $0724
+    clc
+    adc $06
     tax
-    ldy.w #0
-.copy:
+    phx
+    jsr CopyTile
+    pla
+    clc
+    adc.w #$0150
+    tax
+    jsr CopyTile
+
+    lda.w $0724
+    cmp $04
+    beq .complete
+    lda.w $1CD6
+    and.w #$00FF
+    beq .draw_column     ; Speed zero displays the entire line in this frame.
+    bra .delay
+
+.complete:
+    stz.w $0720
+    stz.w $0724
+    inc.w $1CD9          ; Leave the token active until the last column.
+.delay:
+    sep #$30
+    jml $8ECAD8
+
+CopyTile:
+    lda.w #8
+    sta $08
+.loop:
     lda [$00],y
     sta.l $7F0000,x
     inx
     inx
     iny
     iny
-    cpy.w #$02A0         ; 21 × 2 tiles × 16 bytes.
-    bne .copy
-    stz.w $0720
-    inc.w $1CD9
-    sep #$30
-    jml $8ECAD8         ; Restore typewriter delay and return in the stock bank.
-.original:
-    sep #$20
-    ldx.w $1CD9
-    jml $8ECABD
+    dec $08
+    bne .loop
+    rts
 
 LineOffsets:
     dw $0000,$02A0,$0540

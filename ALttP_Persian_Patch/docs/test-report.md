@@ -9,7 +9,8 @@
 - Ran the Snes9x libretro core at revision
   `8dc2d19ce32e9037134c2a115b02432c861a17d9`. The smoke test
   verified live tile data for each of the four opening cutscenes and
-  for Zelda's first telepathic message. Controller input created a save
+  for Zelda's first telepathic message. Compared a partially drawn intro line
+  with its completed bitmap to verify that the rightmost columns appear first. Controller input created a save
   file, dismissed and scrolled the Persian message, and reached gameplay
   and the following untranslated dialog. It walked outside, checked
   the Persian save-menu tiles, exercised both directions of navigation,

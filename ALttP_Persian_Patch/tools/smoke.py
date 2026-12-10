@@ -92,23 +92,45 @@ def run_smoke(core_path, rom_path, output):
         Image.frombytes("RGB", (width, height), data, "raw", "BGR;16", pitch).save(
             output / f"{name}.png")
 
-    def verify_rendered_line(message, line_number, row):
+    def expected_line(message, line_number):
         entry = 0x100800 + 4 * message
         pointer = int.from_bytes(rom[entry:entry + 3], "little")
         record = ((pointer >> 16) & 0x7F) * 0x8000 + (pointer & 0x7FFF)
         address = int.from_bytes(rom[record + 2 + line_number * 2:record + 4 + line_number * 2], "little")
         start = (record & ~0x7FFF) + (address & 0x7FFF)
+        first = int.from_bytes(rom[start:start + 2], "little")
+        tiles = bytearray(0x2A0)
+        source = start + 2
+        for offset in range(first, 0x150, 16):
+            tiles[offset:offset + 16] = rom[source:source + 16]
+            tiles[offset + 0x150:offset + 0x160] = rom[source + 16:source + 32]
+            source += 32
+        return tiles
+
+    def verify_rendered_line(message, line_number, row):
         offset = 0x10000 + row * 0x2A0
-        if bytes(ram[offset:offset + 0x2A0]) != rom[start:start + 0x2A0]:
+        if bytes(ram[offset:offset + 0x2A0]) != expected_line(message, line_number):
             raise AssertionError(f"Incorrect SNES tile graphics for dialogue {message}")
 
     core.retro_init()
     try:
         ram = boot()
         rendered = set()
+        saw_rtl = False
+        first_line = expected_line(274, 0)
         for _ in range(11000):
             advance(1)
             message = word(0x1CF0)
+            if message == 274 and word(0x1CD9) == 5 and not saw_rtl:
+                left = word(0x0724)
+                if 0 < left < 0x150:
+                    expected = first_line[:]
+                    expected[:left] = bytes(left)
+                    expected[0x150:0x150 + left] = bytes(left)
+                    actual = bytes(ram[0x10000:0x102A0])
+                    if any(actual):
+                        assert actual == expected and actual != first_line, "Line did not reveal from the right"
+                        saw_rtl = True
             if message not in (274, 275, 276, 277) or message in rendered:
                 continue
             # All four intro records begin with three bitmap lines, followed
@@ -123,6 +145,7 @@ def run_smoke(core_path, rom_path, output):
                 rendered.add(message)
                 snapshot(f"intro-{message}")
         assert rendered == {274, 275, 276, 277}, rendered
+        assert saw_rtl, "Did not observe a partially revealed RTL line"
         core.retro_unload_game()
 
         ram = boot()
@@ -139,9 +162,12 @@ def run_smoke(core_path, rom_path, output):
         verify_rendered_line(31, 0, 0)
         verify_rendered_line(31, 1, 2)
         snapshot("opening-telepathy")
-        for _ in range(14):
+        for _ in range(30):
+            if word(0x1CF0) == 13 and ram[0x10] == 7:
+                break
             tap(0, 65)
         assert word(0x1CF0) == 13 and ram[0x10] == 7, "English fallback or gameplay failed"
+        advance(180)  # Let the opening cutscene release the movement lock.
         pointer = core.retro_get_memory_data(3)
         assert pointer, "Snes9x did not expose SNES VRAM"
         life_tiles = C.string_at(pointer + 0x7558 * 2, 32)
