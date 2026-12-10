@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>استخراج متن زلدا</title>
+<style>
+  body { margin: 3rem auto; padding: 0 1.25rem; max-width: 39rem; color: #17231d; background: #f8faf8; font: 1rem/1.8 system-ui, sans-serif; }
+  main { border: 1px solid #d5ded6; border-radius: 12px; background: white; padding: 1.5rem; }
+  h1 { font-size: 1.4rem; margin-top: 0; }
+  input, button { margin: .6rem 0; font: inherit; max-width: 100%; }
+  button { padding: .5rem 1rem; color: white; background: #245c43; border: 0; border-radius: 6px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+</style>
+<main>
+<h1>دریافت متن زلدا برای ترجمه</h1>
+<p>فایل ZIP، SFC یا SMC نسخهٔ USA 1.0 را انتخاب کنید. استخراج در همین مرورگر انجام می‌شود و هیچ فایلی ارسال نمی‌شود.</p>
+<form>
+  <label for="rom">فایل بازی</label><br>
+  <input id="rom" type="file" accept=".zip,.sfc,.smc" required><br>
+  <button>دانلود فایل TXT</button>
+</form>
+<p id="status" role="status"></p>
+</main>
+<script>
+"use strict";
+const config = __EXTRACTOR_CONFIG__;
+
+async function readRom(bytes) {
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4B) return bytes;
+  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const u16 = at => data.getUint16(at, true);
+  const u32 = at => data.getUint32(at, true);
+  let end = bytes.length - 22;
+  const minimum = Math.max(0, end - 65535);
+  while (end >= minimum && (u32(end) !== 0x06054B50 || end + 22 + u16(end + 20) !== bytes.length)) end--;
+  if (end < minimum || u16(end + 4) || u16(end + 6)) throw new Error("فایل ZIP خوانده نشد.");
+  let position = u32(end + 16);
+  let result;
+  for (let count = 0; count < u16(end + 10); count++) {
+    if (u32(position) !== 0x02014B50) throw new Error("فهرست ZIP معتبر نیست.");
+    const size = u16(position + 28);
+    const name = new TextDecoder().decode(bytes.subarray(position + 46, position + 46 + size));
+    if (/\.(sfc|smc)$/i.test(name)) {
+      if (result) throw new Error("ZIP باید فقط یک فایل ROM داشته باشد.");
+      const method = u16(position + 10);
+      const packed = u32(position + 20);
+      const size = u32(position + 24);
+      const local = u32(position + 42);
+      if (u16(position + 8) & 1 || ![0x100000, 0x100200].includes(size) || u32(local) !== 0x04034B50) {
+        throw new Error("ROM داخل ZIP معتبر نیست.");
+      }
+      const start = local + 30 + u16(local + 26) + u16(local + 28);
+      if (start + packed > bytes.length) throw new Error("دادهٔ ZIP ناقص است.");
+      const payload = bytes.subarray(start, start + packed);
+      if (method === 0) {
+        result = payload;
+      } else if (method === 8) {
+        const stream = new Blob([payload]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        const reader = stream.getReader();
+        result = new Uint8Array(size);
+        let cursor = 0;
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (cursor + value.length > size) throw new Error("اندازهٔ دادهٔ بازشدهٔ ZIP معتبر نیست.");
+            result.set(value, cursor);
+            cursor += value.length;
+          }
+        } finally {
+          await reader.cancel();
+        }
+        if (cursor !== size) throw new Error("دادهٔ ZIP ناقص است.");
+      } else {
+        throw new Error("این نوع فشرده‌سازی ZIP پشتیبانی نمی‌شود.");
+      }
+      if (result.length !== size) throw new Error("اندازهٔ دادهٔ ZIP معتبر نیست.");
+    }
+    position += 46 + size + u16(position + 30) + u16(position + 32);
+  }
+  if (!result) throw new Error("فایل SFC یا SMC داخل ZIP پیدا نشد.");
+  return result;
+}
+
+async function makeTranslationPack(input) {
+  let rom = await readRom(input);
+  if (rom.length === 0x100200) rom = rom.subarray(512);
+  if (rom.length !== 0x100000) throw new Error("اندازهٔ ROM با نسخهٔ USA 1.0 سازگار نیست.");
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", rom));
+  const digest = Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
+  if (digest !== config.sha1) throw new Error("این فایل با ROM نسخهٔ USA 1.0 مطابقت ندارد.");
+
+  const data = new DataView(rom.buffer, rom.byteOffset, rom.byteLength);
+  const translated = new Set(config.translated);
+  let address = config.starts[0], bank = 0, index = 0, message = "";
+  const rows = [];
+  while (address < rom.length) {
+    const opcode = rom[address++];
+    if (opcode === 0xFF) break;
+    if (opcode === 0x7F) {
+      if (!translated.has(index) && /[A-Za-z0-9]/.test(message.replace(/\[[^\]]*\]/g, ""))) {
+        rows.push(`${index}\t${message}\n`);
+      }
+      index++;
+      message = "";
+    } else if (opcode === 0x80) {
+      address = config.starts[++bank];
+    } else if (opcode < 0x67) {
+      message += config.glyphs[opcode];
+    } else if (opcode < 0x7F) {
+      const arg = config.arguments.includes(opcode) ? " " + String(rom[address++]).padStart(2, "0") : "";
+      message += `[${config.commands[opcode - 0x67]}${arg}]`;
+    } else if (opcode >= 0x88) {
+      const pointer = config.dictionary + 2 * (opcode - 0x88);
+      const start = 0x70000 + (data.getUint16(pointer, true) & 0x7FFF);
+      const stop = 0x70000 + (data.getUint16(pointer + 2, true) & 0x7FFF);
+      for (let i = start; i < stop; i++) message += config.glyphs[rom[i]];
+    } else {
+      throw new Error("فرمان ناشناخته در متن بازی.");
+    }
+  }
+  if (index !== config.count || message) throw new Error("تعداد پیام‌های ROM معتبر نیست.");
+  let result = config.header + config.glossary + "\nتعداد پیام‌های این فایل: " + rows.length + "\n" + config.scope + "\n";
+  for (const [i, row] of rows.entries()) {
+    if (i % 25 === 0) result += `\n--- بخش ${Math.floor(i / 25) + 1} ---\n`;
+    result += row;
+  }
+  return result;
+}
+
+document.querySelector("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = document.querySelector("button");
+  const status = document.querySelector("#status");
+  button.disabled = true;
+  status.textContent = "در حال بررسی فایل…";
+  try {
+    const file = document.querySelector("#rom").files[0];
+    const text = await makeTranslationPack(new Uint8Array(await file.arrayBuffer()));
+    const url = URL.createObjectURL(new Blob([text], {type: "text/plain;charset=utf-8"}));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "ALttP_USA_1.0_text_to_translate.txt";
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    status.textContent = "فایل TXT آماده شد.";
+  } catch (error) {
+    status.textContent = error.message || "استخراج ناموفق بود.";
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>

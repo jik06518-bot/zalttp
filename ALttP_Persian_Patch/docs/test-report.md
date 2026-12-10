@@ -16,6 +16,10 @@
   the Persian save-menu tiles, exercised both directions of navigation,
   chose Continue, then used Save and Quit and reselected the saved file.
   It also verified the Persian life label in VRAM.
+- Checked the browser exporter against the Python exporter with the
+  original ZIP, extracted SFC, and an SFC with a copier header. All
+  outputs matched. A modified ROM was rejected. Clicked the download
+  button in Chromium and compared the downloaded TXT byte-for-byte.
 - The smoke tool writes screenshots to a local destination. The
   repository includes a preview of the new font rendering.
   [Preview](../assets/font/dialogue-preview.png)

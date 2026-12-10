@@ -21,6 +21,9 @@ HEADER = """راهنمای ترجمهٔ بازی The Legend of Zelda: A Link to 
 """
 
 
+SCOPE = "این استخراج مربوط به سامانهٔ گفت‌وگو است. نوشته‌های گرافیکی منو، عنوان، HUD و تیتراژ در آن نیامده‌اند."
+
+
 def write_pack(rom_path, output):
     rom = load_rom(rom_path)
     translated = json.loads((ROOT / "translation/dialogue.json").read_text(encoding="utf-8"))
@@ -41,7 +44,7 @@ def write_pack(rom_path, output):
         file.write(HEADER)
         file.write(glossary)
         file.write(f"\nتعداد پیام‌های این فایل: {len(rows)}\n")
-        file.write("این استخراج مربوط به سامانهٔ گفت‌وگو است. نوشته‌های گرافیکی منو، عنوان، HUD و تیتراژ در آن نیامده‌اند.\n")
+        file.write(SCOPE + "\n")
         for index, (message_id, text) in enumerate(rows):
             if index % 25 == 0:
                 file.write(f"\n--- بخش {index // 25 + 1} ---\n")
