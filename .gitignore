@@ -1,0 +1,7 @@
+*.sfc
+*.smc
+*.srm
+*.zip
+__pycache__/
+ALttP_Persian_Patch/input/
+ALttP_Persian_Patch/build/
