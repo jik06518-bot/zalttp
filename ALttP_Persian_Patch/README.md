@@ -1,9 +1,9 @@
 # پیش‌نمایش فارسی افسانهٔ زلدا برای SNES
 
 این پچ آزمایشی مقدمهٔ داستانی، نخستین پیام‌های ذهنی زلدا و چند متن
-دیگر را فارسی می‌کند. در این نسخه ۲۳ مورد از ۳۹۷ رکورد گفت‌وگو
-ترجمه شده‌اند. منوها، نوشته‌های گرافیکی، پایان و تایپ نام فارسی
-هنوز در نسخهٔ آزمایشی پیاده نشده‌اند.
+دیگر را فارسی می‌کند. این نسخه ۷۵ رکورد گفت‌وگو، گزینه‌های
+«ادامهٔ بازی / ذخیره و خروج» و نوشتهٔ «جان» را فارسی می‌کند.
+بقیهٔ گفت‌وگوها، بیشتر منوها و ورود نام فارسی هنوز کامل نشده‌اند.
 
 فایل BPS را با Floating IPS روی ROM بدون هدر کپی‌کننده اعمال کنید.
 اگر ROM داخل ZIP است، قبل از اعمال پچ آن را استخراج کنید. دستور
@@ -29,6 +29,7 @@ libraqm:
 ```sh
 python3 build.py /path/to/your-game.zip
 python3 -m tools.extract /path/to/your-game.zip
+python3 -m tools.translation_pack /path/to/your-game.zip build/to-translate.txt
 python3 tools/smoke.py /path/to/snes9x_libretro.so build/test.sfc build/screenshots
 ```
 

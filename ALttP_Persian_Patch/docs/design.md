@@ -27,6 +27,11 @@ or SRAM fields are allocated.
 
 Runtime name shaping requires an additional 65816 rendering path.
 The stock six-character entry and save path is active in this milestone.
-Dialogue commands for dynamic insertion and choices need support before
-their strings can safely be converted. File-select, pause, HUD, title,
-map and credits use additional rendering and graphics paths.
+The save menu uses stock choice navigation and reserves the left
+cursor area in the new bitmap. Other choice layouts and dynamic
+insertion need separate support. File-select, pause, title, map
+and credits use additional rendering and graphics paths.
+
+The life meter uses two new 2bpp tiles for «جان». The upload hook at
+`$80E334` writes only these two BG3 tiles in VRAM after the stock 0x6B
+transfer, then continues with the stock 0x69 upload.

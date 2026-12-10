@@ -18,11 +18,13 @@ from tools import patch
 from tools.script import MESSAGE_COUNT, iter_messages
 
 ROOT = Path(__file__).resolve().parent
+FONT = ROOT / "assets/font/Vazirmatn-Medium.ttf"
 SHA1 = "6d4f10a8b10e10dbe624cb23cf03b88bb8252973"
 WIDTH, HEIGHT = 168, 16
 BANK_SIZE = 0x8000
 COMMANDS = {
     "NextPic": (0x67, False), "Window": (0x6B, True),
+    "Choose2": (0x72, False),
     "Position": (0x6D, True), "ScrollSpd": (0x6E, True),
     "Scroll": (0x73, False), "1": (0x74, False), "2": (0x75, False),
     "3": (0x76, False), "Color": (0x77, True), "Wait": (0x78, True),
@@ -64,28 +66,38 @@ def control(token):
 def rasterize(line, font):
     if any(ord(c) < 32 or c in "[]كي" for c in line):
         raise ValueError(f"Invalid dialogue characters: {line!r}")
+    cursor = line.startswith("› ")
+    if cursor:
+        line = line[2:]
     image = Image.new("L", (WIDTH, HEIGHT))
     layout = dict(font=font, anchor="rs", direction="rtl", language="fa")
     position = (WIDTH - 4, 11)
     draw = ImageDraw.Draw(image)
     left, top, right, bottom = draw.textbbox(position, line, **layout)
     baseline_shift = max(0, -top)
-    if left < 1 or right >= WIDTH - 1 or bottom + baseline_shift > HEIGHT:
+    if left < (8 if cursor else 1) or right >= WIDTH - 1 or bottom + baseline_shift > HEIGHT:
         raise ValueError(f"Line fails the {WIDTH}×{HEIGHT} pixel budget: {line!r} {(left, top, right, bottom)}")
     draw.text((position[0], position[1] + baseline_shift), line, 255, **layout)
+    if cursor:
+        draw.line(((0, 5), (4, 8), (0, 11)), fill=255)
+    return encode_tiles(image, 100)
+
+
+def encode_tiles(image, threshold, hud_palette=False):
     pixels = image.load()
+    width, height = image.size
     tiles = bytearray()
-    for tile_y in range(0, HEIGHT, 8):
-        for tile_x in range(0, WIDTH, 8):
+    for tile_y in range(0, height, 8):
+        for tile_x in range(0, width, 8):
             for y in range(tile_y, tile_y + 8):
                 ink = shadow = 0
                 for x in range(tile_x, tile_x + 8):
                     mask = 128 >> (x - tile_x)
-                    if pixels[x, y] >= 100:
+                    if pixels[x, y] >= threshold:
                         ink |= mask
-                    elif x and y and pixels[x - 1, y - 1] >= 100:
+                    elif x and y and pixels[x - 1, y - 1] >= threshold:
                         shadow |= mask
-                tiles.extend((shadow, ink))
+                tiles.extend((shadow, ink | shadow if hud_palette else ink))
     return bytes(tiles)
 
 
@@ -124,7 +136,7 @@ def verify_message_controls(source, messages):
 def assemble(source, messages, asar, scratch):
     if not features.check_feature("raqm"):
         raise ValueError("Pillow must be built with libraqm for Arabic shaping and Unicode BiDi")
-    font = ImageFont.truetype(str(ROOT / "assets/font/Vazirmatn-Medium.ttf"), 12)
+    font = ImageFont.truetype(str(FONT), 12)
     # Reserve $A0 for code and pointers. Store each message record inside one bank.
     target = bytearray(source.ljust(0x200000, b"\0"))
     pointers = bytearray(MESSAGE_COUNT * 4)
@@ -148,7 +160,13 @@ def assemble(source, messages, asar, scratch):
     path = scratch / "target.sfc"
     path.write_bytes(target)
     (scratch / "table.bin").write_bytes(pointers)
-    shutil.copyfile(ROOT / "src/asm/dialogue.asm", scratch / "dialogue.asm")
+    hud = Image.new("L", (16, 8))
+    font_hud = ImageFont.truetype(str(FONT), 8)
+    ImageDraw.Draw(hud).text((7, 5), "جان", 255, font=font_hud,
+                            anchor="ms", direction="rtl", language="fa")
+    (scratch / "hud.bin").write_bytes(encode_tiles(hud, 100, hud_palette=True))
+    for name in ("dialogue.asm", "hud.asm"):
+        shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
     subprocess.run([asar, str(scratch / "dialogue.asm"), str(path)], check=True)
     target = path.read_bytes()
     checksum_inverse, checksum = struct.unpack_from("<HH", target, 0x7FDC)

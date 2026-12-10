@@ -114,8 +114,7 @@ def run_smoke(core_path, rom_path, output):
             # All four intro records begin with three bitmap lines, followed
             # by a wait at which the bottom row is stable long enough to inspect.
             wait_index = 10 if message == 274 else 8
-            if (ram[0x10] == 20 and ram[0x1CD8] and word(0x1CD9) == wait_index
-                   ):
+            if ram[0x10] == 20 and ram[0x1CD8] and word(0x1CD9) == wait_index:
                 try:
                     verify_rendered_line(message, 2, 2)
                 except AssertionError:
@@ -143,11 +142,48 @@ def run_smoke(core_path, rom_path, output):
         for _ in range(14):
             tap(0, 65)
         assert word(0x1CF0) == 13 and ram[0x10] == 7, "English fallback or gameplay failed"
+        pointer = core.retro_get_memory_data(3)
+        assert pointer, "Snes9x did not expose SNES VRAM"
+        life_tiles = C.string_at(pointer + 0x7558 * 2, 32)
+        assert life_tiles != bytes(32) and life_tiles in rom[0x101000:0x101100], "HUD label not uploaded"
         snapshot("gameplay")
+        # Walk from the bed to the doorway before trying Select. The
+        # original game disables the save menu indoors at this point.
+        advance(106, 5)  # Get off the bed and clear the table.
+        for _ in range(120):
+            if word(0x22) >= 0x978:
+                break
+            advance(1, 7)  # Right
+        for _ in range(250):
+            if ram[0x10] == 9 and ram[0x11] == 0:
+                break
+            advance(1, 5)  # Down
+        assert ram[0x10] == 9, (word(0x20), word(0x22))
+        tap(2, 85)  # Select
+        assert word(0x1CF0) == 390, (ram[0x10], ram[0x11], word(0x1CF0))
+        verify_rendered_line(390, 0, 0)
+        verify_rendered_line(390, 1, 1)
+        snapshot("save-menu")
+        tap(5, 65)  # Down
+        assert word(0x1CF0) == 10, "Down did not select Save and Quit"
+        snapshot("save-menu-down")
+        tap(4, 65)  # Up
+        assert word(0x1CF0) == 9, "Up did not select Continue"
+        tap(8, 65)
+        assert ram[0x10] == 9, "Continue did not return to gameplay"
+        tap(2, 85)
+        tap(5, 65)
+        tap(8, 320)
+        assert ram[0x10] == 0, "Save and Quit did not restart the title sequence"
+        advance(1300)
+        tap(3, 120)
+        assert (ram[0x10], ram[0x11]) == (1, 5), "File selection failed after Save and Quit"
+        tap(8, 360)
+        assert ram[0x10] != 4, "Saved file was treated as a new name slot"
         core.retro_unload_game()
     finally:
         core.retro_deinit()
-    print("Snes9x passed: four intro scenes, save creation, Persian telepathy, scrolling and gameplay.")
+    print("Snes9x passed: four intro scenes, save creation, Persian telepathy, scrolling, gameplay and save menu navigation.")
 
 
 if __name__ == "__main__":

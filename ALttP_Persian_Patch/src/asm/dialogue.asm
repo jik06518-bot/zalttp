@@ -98,3 +98,5 @@ LineOffsets:
 org $A08800
 DialogueTable:
     incbin "table.bin"
+
+incsrc "hud.asm"
