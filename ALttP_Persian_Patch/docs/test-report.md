@@ -45,3 +45,12 @@ Hardware, other choice prompts and menus, the ending, and a full
 playthrough remain unverified. Most text
 still uses the source language. Do not treat this preview as a complete
 translation.
+
+## Expanded script
+
+The 382-message build passed the Snes9x regression run. Two test-scene
+fixtures exercised native dialogue controls: BCD value `$47` produced
+the Persian digit tiles in left-to-right numeric order, and Down changed
+the selected response in a translated two-option dialogue. Floating IPS
+reproduced the built ROM byte-for-byte. The complete story and every
+choice branch still need individual playthrough coverage.

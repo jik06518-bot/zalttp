@@ -101,7 +101,7 @@ def run_smoke(core_path, rom_path, output):
         start = (record & ~0x7FFF) + (address & 0x7FFF)
         first = int.from_bytes(rom[start:start + 2], "little")
         tiles = bytearray(0x2A0)
-        source = start + 4
+        source = start + 26
         for offset in range(first, 0x150, 16):
             tiles[offset:offset + 16] = rom[source:source + 16]
             tiles[offset + 0x150:offset + 0x160] = rom[source + 16:source + 32]
@@ -370,6 +370,57 @@ def run_smoke(core_path, rom_path, output):
             tap(0, 65)
         assert word(0x1CF0) == 13, "Legacy file did not reach the Persian dialogue"
         assert [word(0x111E0 + 2 * i) for i in range(6)] == [266, 269, 264, 267, 0, 0]
+        core.retro_unload_game()
+
+        def start_message_fixture(message):
+            advance(1160)
+            tap(3, 85)
+            tap(8, 0)
+            for _ in range(1200):
+                if word(0x1CF0) == 31 and ram[0x1CD8] == 0:
+                    ram[0x1CF0] = message & 255
+                    ram[0x1CF1] = message >> 8
+                    ram[0x1CD8] = 0
+                    ram[0x1CD4] = 0
+                    ram[0x1CD9] = 0
+                    ram[0x1CDA] = 0
+                    return
+                advance(1)
+            raise AssertionError("Opening message never reached its dispatch point")
+
+        ram = boot()
+        sram = core.retro_get_memory_data(0)
+        C.memmove(sram, clean_slot, len(clean_slot))
+        start_message_fixture(150)
+        ram[0x1CF2] = 0x47
+        for _ in range(270):
+            if word(0x1CD9) == 5 and ram[0x1CD4] == 3:
+                break
+            advance(1)
+        # Native Number 01/00 renders ۴۷ with the higher digit on the left.
+        row = 0x10000 + 0x540
+        atlas = 0x104000 + 0x0170 * 32
+        actual = [bytes(ram[row + i:row + i + 16]) + bytes(ram[row + 0x150 + i:row + 0x160 + i])
+                  for i in range(0, 0x150, 16)]
+        four, seven = [rom[atlas + d * 32:atlas + (d + 1) * 32] for d in (4, 7)]
+        assert any(a == four and b == seven for a, b in zip(actual, actual[1:])), "Dynamic BCD digits did not render"
+        snapshot("dynamic-number")
+        core.retro_unload_game()
+
+        ram = boot()
+        sram = core.retro_get_memory_data(0)
+        C.memmove(sram, clean_slot, len(clean_slot))
+        start_message_fixture(254)
+        for frame in range(1800):
+            pos = word(0x1CD9)
+            if ram[0x11200 + pos] == 0x68:
+                break
+            advance(1, 0 if ram[0x11200 + pos] == 0x7E and frame % 32 == 0 else None)
+        assert ram[0x11200 + word(0x1CD9)] == 0x68, "Native choice command was not reached"
+        snapshot("translated-choice")
+        advance(45)  # Let the native Waitkey debounce expire.
+        tap(5, 65)
+        assert ram[0x1CE8] == 1, "Down did not change the native choice"
         core.retro_unload_game()
     finally:
         core.retro_deinit()

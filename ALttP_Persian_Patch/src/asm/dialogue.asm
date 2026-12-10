@@ -107,7 +107,9 @@ DrawMessage:
     lda.l LineOffsets,x
     sta $06
     lda.w $0724
-    bne .draw_column
+    beq .clear_row
+    jmp .draw_column
+.clear_row:
 
     ; Reset this line once. Some scripts explicitly reuse an occupied row.
     lda.w #$0150
@@ -129,7 +131,9 @@ DrawMessage:
     sbc.w #16
     sta.w $0724
     lda $0A
-    bmi .static
+    bpl .name_field
+    jmp .static
+.name_field:
     sec
     sbc.w $0724
     bcc .static
@@ -144,6 +148,88 @@ DrawMessage:
     lsr
     tax
     lda.l !formsOut,x
+    jsr CopyDynamicColumn
+    bra .column_done
+
+.suffix:
+    pla
+    lda.w $0724
+    sec
+    sbc $0E
+    bra .offset
+.static:
+    lda.w $0724
+.offset:
+    pha
+    lsr
+    lsr
+    lsr
+    lsr
+    clc
+    adc.w #4
+    tay
+    lda [$00],y
+    and.w #$00FF
+    cmp.w #4
+    bcs .bitmap
+    sta $08
+    and.w #1
+    beq .low_digit
+    ; The original selector addresses a packed BCD nibble, odd = high.
+    lda $08
+    lsr
+    tax
+    lda.w $1CF2,x
+    lsr
+    lsr
+    lsr
+    lsr
+    bra .digit
+.low_digit:
+    lda $08
+    lsr
+    tax
+    lda.w $1CF2,x
+.digit:
+    and.w #15
+    cmp.w #10
+    bcc .valid_digit
+    lda.w #0
+.valid_digit:
+    clc
+    adc.w #$0170
+    tax
+    pla
+    txa
+    jsr CopyDynamicColumn
+    bra .column_done
+.bitmap:
+    pla
+    sec
+    sbc $04
+    asl                  ; Each column contains two interleaved tiles.
+    clc
+    adc.w #26
+    tay
+    jsr CopyColumn
+.column_done:
+    lda.w $0724
+    cmp $0C
+    beq .complete
+    lda.w $1CD6
+    and.w #$00FF
+    bne .delay
+    jmp .draw_column      ; Speed zero displays the entire line in this frame.
+
+.complete:
+    stz.w $0720
+    stz.w $0724
+    inc.w $1CD9          ; Leave the token active until the last column.
+.delay:
+    sep #$30
+    jml $8ECAD8
+
+CopyDynamicColumn:
     asl
     asl
     asl
@@ -163,40 +249,8 @@ DrawMessage:
     sta $02
     pla
     sta $00
-    bra .column_done
+    rts
 
-.suffix:
-    pla
-    lda.w $0724
-    sec
-    sbc $0E
-    bra .offset
-.static:
-    lda.w $0724
-.offset:
-    sec
-    sbc $04
-    asl                  ; Each column contains two interleaved tiles.
-    clc
-    adc.w #4
-    tay
-    jsr CopyColumn
-.column_done:
-    lda.w $0724
-    cmp $0C
-    beq .complete
-    lda.w $1CD6
-    and.w #$00FF
-    bne .delay
-    jmp .draw_column      ; Speed zero displays the entire line in this frame.
-
-.complete:
-    stz.w $0720
-    stz.w $0724
-    inc.w $1CD9          ; Leave the token active until the last column.
-.delay:
-    sep #$30
-    jml $8ECAD8
 
 CopyColumn:
     lda.w $0724

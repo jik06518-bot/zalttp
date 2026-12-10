@@ -26,7 +26,8 @@ WIDTH, HEIGHT = 168, 16
 BANK_SIZE = 0x8000
 COMMANDS = {
     "NextPic": (0x67, False), "Name": (0x6A, False), "Window": (0x6B, True),
-    "Choose2": (0x72, False),
+    "Choose": (0x68, False), "Item": (0x69, False), "Selchg": (0x6F, False),
+    "Choose3": (0x71, False), "Choose2": (0x72, False), "Number": (0x6C, True),
     "Position": (0x6D, True), "ScrollSpd": (0x6E, True),
     "Scroll": (0x73, False), "1": (0x74, False), "2": (0x75, False),
     "3": (0x76, False), "Color": (0x77, True), "Wait": (0x78, True),
@@ -59,7 +60,7 @@ def control(token):
     if has_argument != (parsed[2] is not None):
         raise ValueError(f"Wrong argument count for {token}")
     argument = int(parsed[2]) if has_argument else None
-    maximum = {0x6B: 2, 0x6D: 1, 0x77: 7, 0x78: 15}.get(opcode, 99)
+    maximum = {0x6B: 2, 0x6D: 1, 0x77: 7, 0x78: 15, 0x6C: 3}.get(opcode, 99)
     if has_argument and argument > maximum:
         raise ValueError(f"Argument out of range for {token}")
     return bytes((opcode, argument)) if has_argument else bytes((opcode,))
@@ -69,14 +70,15 @@ def rasterize(line, font):
     return rasterize_line(line, font)[0]
 
 
-def rasterize_line(line, font):
-    cursor = line.startswith("› ")
+def rasterize_line(line, font, gutter=0):
+    cursor = line.startswith(("› ", ">"))
     if cursor:
-        line = line[2:]
-    pieces = line.split(NAME_TOKEN)
-    if len(pieces) > 2:
+        line = line[1:].lstrip()
+    pieces = re.split(r"(\[Name\]|(?:\[Number 0[0-3]\])+)", line)
+    numbers = {}
+    if pieces.count(NAME_TOKEN) > 1:
         raise ValueError(f"Only one player name fits on a dialogue line: {line!r}")
-    if any(ord(c) < 32 or c in "[]كي" for c in "".join(pieces)):
+    if any(ord(c) < 32 or c in "[]كي" for c in "".join(pieces[::2])):
         raise ValueError(f"Invalid dialogue characters: {line!r}")
 
     image = Image.new("L", (WIDTH, HEIGHT))
@@ -88,24 +90,35 @@ def rasterize_line(line, font):
             return right_edge
         position = (right_edge, 11)
         left, top, right, bottom = draw.textbbox(position, text, **layout)
-        baseline_shift = max(0, -top)
-        if left < (8 if cursor else 1) or right >= WIDTH - 1 or bottom + baseline_shift > HEIGHT:
+        baseline_shift = max(-top, min(0, HEIGHT - bottom))
+        if left < max(gutter, 8 if cursor else 1) or right >= WIDTH - 1 or bottom + baseline_shift > HEIGHT:
             raise ValueError(f"Line fails the {WIDTH}×{HEIGHT} pixel budget: {line!r} {(left, top, right, bottom)}")
         draw.text((position[0], position[1] + baseline_shift), text, 255, **layout)
         return left
 
-    first = fragment(pieces[0], WIDTH - 4)
+    right = WIDTH - 4
     name_start = None
-    if len(pieces) == 2:
-        right = WIDTH if not pieces[0].strip() else ((first - 2) // 8) * 8
-        name_start = right - 48
-        if name_start < (8 if cursor else 0):
-            raise ValueError(f"Player name does not fit: {line!r}")
-        fragment(pieces[1], name_start - 2)
+    for i, piece in enumerate(pieces):
+        if i % 2 == 0:
+            right = fragment(piece, right)
+            continue
+        edge = WIDTH if i == 1 and not pieces[0].strip() else ((right - 2) // 8) * 8
+        if piece == NAME_TOKEN:
+            name_start = edge - 48
+            right = name_start
+        else:
+            for index in reversed(re.findall(r"Number (\d+)", piece)):
+                edge -= 8
+                numbers[edge // 8] = int(index)
+            right = edge
+        if right < max(gutter, 8 if cursor else 0):
+            raise ValueError(f"Dynamic field does not fit: {line!r}")
+        right -= 2
 
     if cursor:
-        draw.line(((0, 5), (4, 8), (0, 11)), fill=255)
-    return encode_tiles(image, 100), name_start
+        x = 16 if gutter == 32 else 0
+        draw.line(((x, 5), (x + 4, 8), (x, 11)), fill=255)
+    return encode_tiles(image, 100), name_start, numbers
 
 
 def encode_tiles(image, threshold, hud_palette=False):
@@ -126,7 +139,7 @@ def encode_tiles(image, threshold, hud_palette=False):
     return bytes(tiles)
 
 
-def compact_line(pixels, name_start):
+def compact_line(pixels, name_start, numbers):
     """Trim left padding and interleave the two 8×8 tiles in each column."""
     row_bytes = WIDTH * 2
     columns = [
@@ -138,7 +151,9 @@ def compact_line(pixels, name_start):
     if name_start is not None:
         first = min(first, name_start // 8)
         name_right = (name_start // 8 + 5) * 16
-    return struct.pack("<HH", first * 16, name_right) + b"".join(columns[first:])
+    first = min([first, *numbers])
+    selectors = bytes(numbers.get(i, 255) for i in range(21)) + b"\xff"
+    return struct.pack("<HH", first * 16, name_right) + selectors + b"".join(columns[first:])
 
 
 def encode_message(tokens, font):
@@ -146,6 +161,7 @@ def encode_message(tokens, font):
     lines = []
     can_draw = True
     pending = []
+    gutter = 32 if any(t in {"[Choose]", "[Selchg]"} for t in tokens) else 8 if any(t in {"[Choose2]", "[Choose3]"} for t in tokens) else 0
 
     def flush():
         nonlocal can_draw
@@ -155,11 +171,19 @@ def encode_message(tokens, font):
             raise ValueError("Each bitmap needs its own row or scroll command")
         can_draw = False
         stream.append(len(lines))
-        lines.append(compact_line(*rasterize_line("".join(pending), font)))
+        line = "".join(pending)
+        for size in (12, 11, 10, 9):
+            try:
+                face = font if size == 12 else ImageFont.truetype(str(FONT), size)
+                lines.append(compact_line(*rasterize_line(line, face, gutter)))
+                break
+            except ValueError:
+                if size == 9:
+                    raise
         pending.clear()
 
     for token in tokens:
-        if token.startswith("[") and token != NAME_TOKEN:
+        if token.startswith("[") and token != NAME_TOKEN and not token.startswith("[Number "):
             flush()
             code = control(token)
             stream.extend(code)

@@ -126,4 +126,7 @@ def prepare_name_assets(source, font_path, encode_tiles):
     for letter in GLYPHS:
         image = render_glyph(letter, font, False, False) if len(letter) == 1 else Image.new("L", (8, 8))
         dialogue.extend(at_dialogue_baseline(encode_tiles(image, 76)))
+    dialogue.extend(bytes(0x170 * 32 - len(dialogue)))
+    for digit in "۰۱۲۳۴۵۶۷۸۹":
+        dialogue.extend(at_dialogue_baseline(encode_tiles(render_glyph(digit, font, False, False), 76)))
     return bytes(tiles), bytes(table), bytes(classes), bytes(stripes), bytes(dialogue)

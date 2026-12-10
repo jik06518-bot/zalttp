@@ -56,8 +56,9 @@ unused name width. Legacy English messages insert a Latin approximation
 for names entered with Persian letters.
 
 The save menu uses stock choice navigation and reserves the left
-cursor area in the new bitmap. Other choice layouts and dynamic numbers
-need separate support. Pause, title, map and credits use additional
+cursor area in the new bitmap. Choice commands keep the stock handlers and their separate cursor messages.
+A left gutter reserves space for the stock cursor overlays. Number tokens
+reserve tiles within shaped lines and read the native packed BCD fields. Pause, title, map and credits use additional
 rendering and graphics paths.
 
 The life meter uses two new 2bpp tiles for «جان». The upload hook at
