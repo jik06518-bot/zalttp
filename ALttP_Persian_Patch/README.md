@@ -4,7 +4,8 @@
 دیگر را فارسی می‌کند. این نسخه ۷۷ رکورد گفت‌وگو، گزینه‌های
 «ادامهٔ بازی / ذخیره و خروج» و نوشتهٔ «جان» را فارسی می‌کند.
 ورود نام فارسی، نمایش آن در فهرست فایل‌ها و درج آن در گفت‌وگوهای
-فارسی هم فعال است. بقیهٔ گفت‌وگوها و بیشتر منوها هنوز کامل نشده‌اند.
+فارسی هم فعال است. عنوان‌ها و گزینه‌های انتخاب فایل، کپی، حذف و
+پنل‌های منوی توقف فارسی و راست‌چین شده‌اند.
 
 در صفحهٔ نام‌گذاری با جهت‌ها حرف را انتخاب کن. A حرف را وارد می‌کند،
 B حرف آخر را پاک می‌کند، X فاصله می‌گذارد و Start نام را ثبت می‌کند.
@@ -46,14 +47,14 @@ python3 -m tools.translation_pack /path/to/your-game.zip build/to-translate.txt
 python3 tools/smoke.py /path/to/snes9x_libretro.so build/test.sfc build/screenshots
 ```
 
+[بررسی فایل ترجمهٔ ارسالی](docs/translation-review-fa.md)
+
 The build produces a local test image and checks the BPS by applying it
 back to the verified source. For matching rasterization, the reference
 build used Pillow 13.0.0, libraqm 0.11.0. Translation responses from the text handoff can be checked with
 `python3 -m tools.import_translation /path/to/your-game.zip response.json`.
 The tool writes a proposed merge and a review report under `build/`.
-The optional TSV export includes
-all 397 source entries for editing and reviewing offline; only Persian
-lines and control tokens are stored in the repository.
+The optional TSV export includes all 397 source entries for editing and reviewing offline.
 
 The renderer shapes each authored line into a connected right-aligned
 bitmap at build time. Persian player names are joined at runtime and

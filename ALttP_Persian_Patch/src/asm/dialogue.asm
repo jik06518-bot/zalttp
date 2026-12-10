@@ -234,3 +234,4 @@ DialogueTable:
 
 incsrc "hud.asm"
 incsrc "names.asm"
+incsrc "menus.asm"

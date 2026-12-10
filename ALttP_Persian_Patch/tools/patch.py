@@ -1,4 +1,5 @@
 """Small BPS writer and independent four-action reader."""
+import re
 from struct import pack, unpack_from
 from zlib import crc32
 
@@ -16,28 +17,36 @@ def create(source, target):
     patch = bytearray(b"BPS1")
     for value in (len(source), len(target), 0):
         patch.extend(number(value))
-    literal_end = max(len(source), len(target.rstrip(b"\0")))
-    start = 0
-    while start < len(target):
-        if start == literal_end:
-            # One zero literal, then copy it repeatedly from the growing target.
-            patch.extend(number(1))
-            patch.append(0)
-            count = len(target) - start - 1
-            if count:
-                patch.extend(number(((count - 1) << 2) | 3))
-                patch.extend(number(start << 1))
-            break
-        matches = start < len(source) and source[start] == target[start]
-        end = start + 1
-        limit = len(source) if start < len(source) else literal_end
-        limit = min(limit, len(target))
-        while end < limit and (end < len(source) and source[end] == target[end]) == matches:
-            end += 1
-        patch.extend(number(((end - start - 1) << 2) | (not matches)))
-        if not matches:
+    def literal(start, end):
+        if start < end:
+            patch.extend(number(((end - start - 1) << 2) | 1))
             patch.extend(target[start:end])
+
+    start = 0
+    limit = min(len(source), len(target))
+    while start < limit:
+        matches = source[start] == target[start]
+        end = start + 1
+        while end < limit and (source[end] == target[end]) == matches:
+            end += 1
+        if matches:
+            patch.extend(number((end - start - 1) << 2))
+        else:
+            literal(start, end)
         start = end
+
+    # Fill empty expansion ranges by repeating a decoded zero byte.
+    # This keeps ROM bank alignment from inflating download size.
+    relative = 0
+    for run in re.compile(rb"\x00{16,}").finditer(target, start):
+        zero = run.start()
+        literal(start, zero + 1)
+        repeat = run.end() - zero - 1
+        patch.extend(number(((repeat - 1) << 2) | 3))
+        patch.extend(number((zero - relative) << 1))
+        relative = zero + repeat
+        start = run.end()
+    literal(start, len(target))
     patch.extend(pack("<II", crc32(source), crc32(target)))
     patch.extend(pack("<I", crc32(patch)))
     return bytes(patch)

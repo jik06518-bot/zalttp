@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw, ImageFont, features
 from tools import patch
 from tools.script import MESSAGE_COUNT, iter_messages
 from tools.persian_names import prepare_name_assets, STRIPES_START, NAME_TOKEN
+from tools.menus import patch_file_labels, patch_pause_labels
 
 ROOT = Path(__file__).resolve().parent
 FONT = ROOT / "assets/font/Vazirmatn-Medium.ttf"
@@ -205,7 +206,7 @@ def assemble(source, messages, asar, scratch):
             raise ValueError(f"Message {index} exceeds its bank")
         if used + size > BANK_SIZE:
             slot, used = slot + 1, 0
-        if slot >= len(target) // BANK_SIZE:
+        if slot >= 0x3F:  # Bank $BF contains the pause item bitmaps.
             raise ValueError("Translation data exceeds the expanded ROM")
         address = 0x8000 + used
         blob = message_record(stream, lines, address)
@@ -221,6 +222,13 @@ def assemble(source, messages, asar, scratch):
     (scratch / "name_dialogue_tiles.bin").write_bytes(dialogue_tiles)
     (scratch / "name_forms.bin").write_bytes(name_forms)
     (scratch / "name_classes.bin").write_bytes(name_classes)
+    file_tiles, file_digits = patch_file_labels(target, FONT, encode_tiles)
+    (scratch / "file_tiles.bin").write_bytes(file_tiles)
+    (scratch / "file_digits.bin").write_bytes(file_digits)
+    pause_tiles, pause_titles, pause_items = patch_pause_labels(target, FONT, encode_tiles)
+    (scratch / "pause_tiles.bin").write_bytes(pause_tiles)
+    (scratch / "pause_titles.bin").write_bytes(pause_titles)
+    (scratch / "pause_items.bin").write_bytes(pause_items)
     path = scratch / "target.sfc"
     path.write_bytes(target)
     (scratch / "table.bin").write_bytes(pointers)
@@ -229,7 +237,7 @@ def assemble(source, messages, asar, scratch):
     ImageDraw.Draw(hud).text((7, 5), "جان", 255, font=font_hud,
                             anchor="ms", direction="rtl", language="fa")
     (scratch / "hud.bin").write_bytes(encode_tiles(hud, 100, hud_palette=True))
-    for name in ("dialogue.asm", "hud.asm", "names.asm"):
+    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm"):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
     subprocess.run([asar, str(scratch / "dialogue.asm"), str(path)], check=True)
     target = path.read_bytes()

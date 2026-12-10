@@ -73,6 +73,8 @@ def main():
     source = load_rom(args.rom)
     current = json.loads((ROOT / "translation/dialogue.json").read_text(encoding="utf-8"))
     supplied = json.loads(args.translated_json.read_text(encoding="utf-8"))
+    if isinstance(supplied, dict) and isinstance(supplied.get("messages"), dict):
+        supplied = supplied["messages"]
     if not isinstance(supplied, dict):
         parser.error("Expected a JSON object keyed by message ID")
     merged, report, added = inspect_batch(source, current, supplied)

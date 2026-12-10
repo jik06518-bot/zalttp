@@ -63,3 +63,20 @@ rendering and graphics paths.
 The life meter uses two new 2bpp tiles for «جان». The upload hook at
 `$80E334` writes only these two BG3 tiles in VRAM after the stock 0x6B
 transfer, then continues with the stock 0x69 upload.
+
+
+## File and inventory menus
+
+The four file-menu screens use the native stripe tilemaps. Their labels
+are right-aligned in the original text boxes. The atlas is uploaded to
+an unused file-screen map after the original forced-blank clear.
+Persian digit graphics occupy the original three top/bottom slot pairs,
+which also serve the copy and erase selectors.
+
+The Start inventory uploads its small static text atlas at the first
+menu NMI. The following frame uploads the populated tilemap before the
+panel scrolls into view. Item tables select a 16-tile bitmap through a
+temporary marker in the WRAM tilemap. The NMI replaces the marker with a
+tile index and uploads the selected item graphic before the map DMA.
+Item bitmaps are stored in the dedicated LoROM bank `$BF`. Inventory
+graphics are uploaded again when the menu reopens after dialogue.

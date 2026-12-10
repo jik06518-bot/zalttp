@@ -174,6 +174,9 @@ def run_smoke(core_path, rom_path, output):
         snapshot("name-live")
         tap(3, 90)
         assert (ram[0x10], ram[0x11]) == (1, 5), "File creation did not return"
+        file_vram = core.retro_get_memory_data(3)
+        file_heading = struct.unpack("<14H", C.string_at(file_vram + 0x6065 * 2, 28))
+        assert any(0x200 <= (tile & 0x3FF) < 0x300 for tile in file_heading)
         snapshot("name-file-select")
         clean_slot = C.string_at(sram, 0x500)
         tap(8, 360)
@@ -218,6 +221,23 @@ def run_smoke(core_path, rom_path, output):
                 break
             advance(1, 5)  # Down
         assert ram[0x10] == 9, (word(0x20), word(0x22))
+        # Give the emulator fixture two items, then change the selection
+        # through the original inventory navigation and NMI transfer.
+        ram[0xF340] = 1  # Bow
+        ram[0xF34A] = 1  # Lamp
+        tap(3, 110)
+        assert (ram[0x10], ram[0x11]) == (14, 1)
+        first_item = ram[0x0202]
+        first_tiles = C.string_at(pointer + 0x7F80 * 2, 256)
+        assert first_item in (1, 11) and first_tiles in rom[0x1F8000:0x1FC000]
+        snapshot("pause-items")
+        tap(7, 45)
+        assert ram[0x0202] in (1, 11) and ram[0x0202] != first_item
+        next_tiles = C.string_at(pointer + 0x7F80 * 2, 256)
+        assert next_tiles != first_tiles and next_tiles in rom[0x1F8000:0x1FC000]
+        snapshot("pause-item-changed")
+        tap(3, 110)
+        assert (ram[0x10], ram[0x11]) == (9, 0), "Closing the pause menu did not resume"
         tap(2, 85)  # Select
         assert word(0x1CF0) == 390, (ram[0x10], ram[0x11], word(0x1CF0))
         verify_rendered_line(390, 0, 0)
@@ -230,6 +250,11 @@ def run_smoke(core_path, rom_path, output):
         assert word(0x1CF0) == 9, "Up did not select Continue"
         tap(8, 65)
         assert ram[0x10] == 9, "Continue did not return to gameplay"
+        tap(3, 110)
+        assert (ram[0x10], ram[0x11]) == (14, 1)
+        assert C.string_at(pointer + 0x7F80 * 2, 256) == next_tiles
+        tap(3, 110)
+        assert (ram[0x10], ram[0x11]) == (9, 0)
         tap(2, 85)
         tap(5, 65)
         tap(8, 320)
@@ -289,9 +314,38 @@ def run_smoke(core_path, rom_path, output):
         tap(5, 30)
         tap(8, 60)
         assert (ram[0x10], ram[0x11]) == (2, 5), "Copy confirmation did not open"
+        snapshot("name-copy-confirm")
         tap(8, 100)
         assert (ram[0x10], ram[0x11]) == (1, 5), "Copy did not return to file select"
         assert C.string_at(sram + 0xDD9, 8) == bytes.fromhex("010100010201a900")
+        for cancel in (True, False):
+            for _ in range(5):
+                if ram[0xC8] == 4:
+                    break
+                tap(5, 25)
+            tap(8, 80)
+            assert (ram[0x10], ram[0x11]) == (3, 3), "Could not open Erase Player"
+            snapshot("file-erase-select")
+            for _ in range(4):
+                if ram[0xC8] == 2:
+                    break
+                tap(5, 25)
+            assert ram[0xC8] == 2
+            tap(8, 55)
+            assert (ram[0x10], ram[0x11]) == (3, 4)
+            snapshot("file-erase-confirm")
+            if cancel:
+                tap(5, 25)
+            tap(8, 110)
+            assert (ram[0x10], ram[0x11]) == (1, 5)
+            signature = C.string_at(sram + 0xDE5, 2)
+            assert signature == (b"\xaa\x55" if cancel else b"\0\0")
+            assert C.string_at(sram + 0x3E5, 2) == b"\xaa\x55"
+            assert C.string_at(sram + 0x8E5, 2) == b"\xaa\x55"
+        for _ in range(5):
+            if ram[0xC8] == 0:
+                break
+            tap(5, 25)
         tap(8, 360)
         assert ram[0x10] != 4, "Saved file was treated as a new name slot"
         core.retro_unload_game()
@@ -319,7 +373,7 @@ def run_smoke(core_path, rom_path, output):
         core.retro_unload_game()
     finally:
         core.retro_deinit()
-    print("Snes9x passed: intro/RTL, Persian names and ligatures, dialogue insertion, file copying, save and reload.")
+    print("Snes9x passed: intro/RTL, Persian names, file copy and deletion, pause item selection, save and reload.")
 
 
 if __name__ == "__main__":

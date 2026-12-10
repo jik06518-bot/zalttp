@@ -6,6 +6,8 @@
 !lastPersian = $0120
 !nameTile = $1960       ; BG3 tile $160 with the stock name palette.
 
+org $8CCE06
+    jsl UploadFileMenuTiles
 org $80E552
     jml UploadNameTiles
 org $8CDB21
@@ -41,6 +43,46 @@ UploadNameTiles:
     sep #$30
     plb
     rtl
+
+UploadFileMenuTiles:
+    ; The stock picker erased $0000–$1FFF just before this forced-blank
+    ; call. BG3 tile $200 aliases $0000, an unused map in the file screens.
+    php
+    rep #$30
+    lda.w #$0080
+    sta.w $2115
+    stz.w $2116
+    ldx.w #0
+.copy:
+    lda.l FileLabelTiles,x
+    sta.w $2118
+    inx
+    inx
+    cpx.w #FileLabelTilesEnd-FileLabelTiles
+    bne .copy
+    ; The six native file-number tiles retain their original indices,
+    ; including all copy/erase paths that write a slot number dynamically.
+    lda.w #$7738
+    sta.w $2116
+    ldx.w #0
+.digits_upper:
+    lda.l FileDigitTiles,x
+    sta.w $2118
+    inx
+    inx
+    cpx.w #48
+    bne .digits_upper
+    lda.w #$77B8
+    sta.w $2116
+.digits_lower:
+    lda.l FileDigitTiles,x
+    sta.w $2118
+    inx
+    inx
+    cpx.w #96
+    bne .digits_lower
+    plp
+    jml $1BEF96          ; Stock file-picker palette upload.
 
 NameButtonInput:
     lda $F4
@@ -514,6 +556,11 @@ NameForms:
 NameTiles:
     incbin "name_tiles.bin"
 NameTilesEnd:
+FileLabelTiles:
+    incbin "file_tiles.bin"
+FileLabelTilesEnd:
+FileDigitTiles:
+    incbin "file_digits.bin"
 
 org $A0C000
 NameDialogueTiles:
