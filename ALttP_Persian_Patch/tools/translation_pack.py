@@ -33,7 +33,7 @@ def write_pack(rom_path, output):
     for index, tokens in enumerate(iter_messages(rom)):
         if str(index) in translated:
             continue
-        text = decode(rom, tokens)
+        text = decode(rom, tokens).rstrip()
         if re.search(r"[A-Za-z0-9]", re.sub(r"\[[^]]*\]", "", text)):
             rows.append((index, text))
         else:

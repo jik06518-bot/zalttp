@@ -1,9 +1,15 @@
 # پیش‌نمایش فارسی افسانهٔ زلدا برای SNES
 
 این پچ آزمایشی مقدمهٔ داستانی، نخستین پیام‌های ذهنی زلدا و چند متن
-دیگر را فارسی می‌کند. این نسخه ۷۵ رکورد گفت‌وگو، گزینه‌های
+دیگر را فارسی می‌کند. این نسخه ۷۷ رکورد گفت‌وگو، گزینه‌های
 «ادامهٔ بازی / ذخیره و خروج» و نوشتهٔ «جان» را فارسی می‌کند.
-بقیهٔ گفت‌وگوها، بیشتر منوها و ورود نام فارسی هنوز کامل نشده‌اند.
+ورود نام فارسی، نمایش آن در فهرست فایل‌ها و درج آن در گفت‌وگوهای
+فارسی هم فعال است. بقیهٔ گفت‌وگوها و بیشتر منوها هنوز کامل نشده‌اند.
+
+در صفحهٔ نام‌گذاری با جهت‌ها حرف را انتخاب کن. A حرف را وارد می‌کند،
+B حرف آخر را پاک می‌کند، X فاصله می‌گذارد و Start نام را ثبت می‌کند.
+تا شش حرف می‌توان وارد کرد. در بخش‌هایی که متنشان هنوز انگلیسی است،
+نام فارسی به‌صورت تقریبی با حروف لاتین نشان داده می‌شود.
 
 فایل BPS را با Floating IPS روی ROM بدون هدر کپی‌کننده اعمال کنید.
 اگر ROM داخل ZIP است، قبل از اعمال پچ آن را استخراج کنید. دستور
@@ -17,6 +23,7 @@
 را انتخاب کنید. دکمهٔ «دانلود فایل TXT» همان بستهٔ ترجمه را روی دستگاه
 خودتان می‌سازد.
 
+[دانلود فایل متن‌های باقی‌مانده](dist/ALttP_USA_1.0_text_to_translate.txt) ·
 [دانلود ابزار استخراج متن](dist/ALttP_Text_Extractor.zip) ·
 [دانلود پچ آزمایشی](dist/ALttP_Persian_Dialogue_Preview.bps) ·
 [نمونهٔ فونت پیکسلی](assets/font/dialogue-preview.png)
@@ -26,8 +33,8 @@
 An experimental, incomplete Persian patch for the SNES USA 1.0 release.
 The BPS is for the headerless 1 MiB ROM (CRC32 `777AAC2F`, SHA-1
 `6d4f10a8b10e10dbe624cb23cf03b88bb8252973`). Supply your own game
-image. This project ships the patch and rebuild tools without distributing
-the game image or the extracted English script.
+image. This project ships the patch, rebuild tools, and the separately
+exported translation handoff. Supply the ROM separately.
 
 From this directory, with Python 3, Asar 1.91 and Pillow built with
 libraqm:
@@ -49,6 +56,6 @@ all 397 source entries for editing and reviewing offline; only Persian
 lines and control tokens are stored in the repository.
 
 The renderer shapes each authored line into a connected right-aligned
-bitmap at build time. Player-name entry and display use the original
-game behavior in this milestone. See [design](docs/design.md) and
+bitmap at build time. Persian player names are joined at runtime and
+are supported in file selection, file copying, and localized dialogue. See [design](docs/design.md) and
 [test report](docs/test-report.md).

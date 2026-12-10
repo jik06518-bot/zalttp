@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFont, features
 
 from tools import patch
 from tools.script import MESSAGE_COUNT, iter_messages
+from tools.persian_names import prepare_name_assets, STRIPES_START, NAME_TOKEN
 
 ROOT = Path(__file__).resolve().parent
 FONT = ROOT / "assets/font/Vazirmatn-Medium.ttf"
@@ -23,7 +24,7 @@ SHA1 = "6d4f10a8b10e10dbe624cb23cf03b88bb8252973"
 WIDTH, HEIGHT = 168, 16
 BANK_SIZE = 0x8000
 COMMANDS = {
-    "NextPic": (0x67, False), "Window": (0x6B, True),
+    "NextPic": (0x67, False), "Name": (0x6A, False), "Window": (0x6B, True),
     "Choose2": (0x72, False),
     "Position": (0x6D, True), "ScrollSpd": (0x6E, True),
     "Scroll": (0x73, False), "1": (0x74, False), "2": (0x75, False),
@@ -64,23 +65,46 @@ def control(token):
 
 
 def rasterize(line, font):
-    if any(ord(c) < 32 or c in "[]كي" for c in line):
-        raise ValueError(f"Invalid dialogue characters: {line!r}")
+    return rasterize_line(line, font)[0]
+
+
+def rasterize_line(line, font):
     cursor = line.startswith("› ")
     if cursor:
         line = line[2:]
+    pieces = line.split(NAME_TOKEN)
+    if len(pieces) > 2:
+        raise ValueError(f"Only one player name fits on a dialogue line: {line!r}")
+    if any(ord(c) < 32 or c in "[]كي" for c in "".join(pieces)):
+        raise ValueError(f"Invalid dialogue characters: {line!r}")
+
     image = Image.new("L", (WIDTH, HEIGHT))
     layout = dict(font=font, anchor="rs", direction="rtl", language="fa")
-    position = (WIDTH - 4, 11)
     draw = ImageDraw.Draw(image)
-    left, top, right, bottom = draw.textbbox(position, line, **layout)
-    baseline_shift = max(0, -top)
-    if left < (8 if cursor else 1) or right >= WIDTH - 1 or bottom + baseline_shift > HEIGHT:
-        raise ValueError(f"Line fails the {WIDTH}×{HEIGHT} pixel budget: {line!r} {(left, top, right, bottom)}")
-    draw.text((position[0], position[1] + baseline_shift), line, 255, **layout)
+
+    def fragment(text, right_edge):
+        if not text.strip():
+            return right_edge
+        position = (right_edge, 11)
+        left, top, right, bottom = draw.textbbox(position, text, **layout)
+        baseline_shift = max(0, -top)
+        if left < (8 if cursor else 1) or right >= WIDTH - 1 or bottom + baseline_shift > HEIGHT:
+            raise ValueError(f"Line fails the {WIDTH}×{HEIGHT} pixel budget: {line!r} {(left, top, right, bottom)}")
+        draw.text((position[0], position[1] + baseline_shift), text, 255, **layout)
+        return left
+
+    first = fragment(pieces[0], WIDTH - 4)
+    name_start = None
+    if len(pieces) == 2:
+        right = WIDTH if not pieces[0].strip() else ((first - 2) // 8) * 8
+        name_start = right - 48
+        if name_start < (8 if cursor else 0):
+            raise ValueError(f"Player name does not fit: {line!r}")
+        fragment(pieces[1], name_start - 2)
+
     if cursor:
         draw.line(((0, 5), (4, 8), (0, 11)), fill=255)
-    return encode_tiles(image, 100)
+    return encode_tiles(image, 100), name_start
 
 
 def encode_tiles(image, threshold, hud_palette=False):
@@ -101,7 +125,7 @@ def encode_tiles(image, threshold, hud_palette=False):
     return bytes(tiles)
 
 
-def compact_line(pixels):
+def compact_line(pixels, name_start):
     """Trim left padding and interleave the two 8×8 tiles in each column."""
     row_bytes = WIDTH * 2
     columns = [
@@ -109,24 +133,39 @@ def compact_line(pixels):
         for offset in range(0, row_bytes, 16)
     ]
     first = next((index for index, col in enumerate(columns) if any(col)), len(columns) - 1)
-    return struct.pack("<H", first * 16) + b"".join(columns[first:])
+    name_right = 0xFFFF
+    if name_start is not None:
+        first = min(first, name_start // 8)
+        name_right = (name_start // 8 + 5) * 16
+    return struct.pack("<HH", first * 16, name_right) + b"".join(columns[first:])
 
 
 def encode_message(tokens, font):
     stream = bytearray()
     lines = []
     can_draw = True
+    pending = []
+
+    def flush():
+        nonlocal can_draw
+        if not pending:
+            return
+        if not can_draw or len(lines) >= 0x67:
+            raise ValueError("Each bitmap needs its own row or scroll command")
+        can_draw = False
+        stream.append(len(lines))
+        lines.append(compact_line(*rasterize_line("".join(pending), font)))
+        pending.clear()
+
     for token in tokens:
-        if token.startswith("["):
+        if token.startswith("[") and token != NAME_TOKEN:
+            flush()
             code = control(token)
             stream.extend(code)
             can_draw |= code[0] in {0x73, 0x74, 0x75, 0x76}
         else:
-            if not can_draw or len(lines) >= 0x67:
-                raise ValueError("Each bitmap needs its own row or scroll command")
-            can_draw = False
-            stream.append(len(lines))
-            lines.append(compact_line(rasterize(token, font)))
+            pending.append(token)
+    flush()
     stream.append(0x7F)
     return stream, lines
 
@@ -176,6 +215,12 @@ def assemble(source, messages, asar, scratch):
         used += len(blob)
 
     target[0x7FD7] = 0x0B  # 2 MiB
+    name_tiles, name_forms, name_classes, name_stripes, dialogue_tiles = prepare_name_assets(source, FONT, encode_tiles)
+    target[STRIPES_START:STRIPES_START + len(name_stripes)] = name_stripes
+    (scratch / "name_tiles.bin").write_bytes(name_tiles)
+    (scratch / "name_dialogue_tiles.bin").write_bytes(dialogue_tiles)
+    (scratch / "name_forms.bin").write_bytes(name_forms)
+    (scratch / "name_classes.bin").write_bytes(name_classes)
     path = scratch / "target.sfc"
     path.write_bytes(target)
     (scratch / "table.bin").write_bytes(pointers)
@@ -184,7 +229,7 @@ def assemble(source, messages, asar, scratch):
     ImageDraw.Draw(hud).text((7, 5), "جان", 255, font=font_hud,
                             anchor="ms", direction="rtl", language="fa")
     (scratch / "hud.bin").write_bytes(encode_tiles(hud, 100, hud_palette=True))
-    for name in ("dialogue.asm", "hud.asm"):
+    for name in ("dialogue.asm", "hud.asm", "names.asm"):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
     subprocess.run([asar, str(scratch / "dialogue.asm"), str(path)], check=True)
     target = path.read_bytes()

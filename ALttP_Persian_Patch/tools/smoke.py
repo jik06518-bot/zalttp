@@ -2,6 +2,7 @@
 """Boot a test ROM in Snes9x libretro, using controller input and real frames."""
 import argparse
 import ctypes as C
+import struct
 from pathlib import Path
 
 from PIL import Image
@@ -100,7 +101,7 @@ def run_smoke(core_path, rom_path, output):
         start = (record & ~0x7FFF) + (address & 0x7FFF)
         first = int.from_bytes(rom[start:start + 2], "little")
         tiles = bytearray(0x2A0)
-        source = start + 2
+        source = start + 4
         for offset in range(first, 0x150, 16):
             tiles[offset:offset + 16] = rom[source:source + 16]
             tiles[offset + 0x150:offset + 0x160] = rom[source + 16:source + 32]
@@ -154,19 +155,51 @@ def run_smoke(core_path, rom_path, output):
         assert (ram[0x10], ram[0x11]) == (1, 5), "File selection did not load"
         tap(8, 80)  # A
         assert (ram[0x10], ram[0x11]) == (4, 3), "Name entry did not load"
+        snapshot("name-keyboard")
+        # From alef, move left to beh and type «باب». Then delete the
+        # last letter and add peh. SRAM keeps the logical letter order.
+        tap(6, 25)
+        assert ram[0x0B10] == 31, ram[0x0B10]
         tap(8)
+        tap(7, 25)
+        tap(8)
+        tap(6, 25)
+        tap(8)
+        tap(0)  # B deletes.
+        tap(6, 25)
+        tap(8)
+        sram = core.retro_get_memory_data(0)
+        assert sram
+        assert C.string_at(sram + 0x3D9, 8) == bytes.fromhex("010100010201a900")
+        snapshot("name-live")
         tap(3, 90)
         assert (ram[0x10], ram[0x11]) == (1, 5), "File creation did not return"
+        snapshot("name-file-select")
+        clean_slot = C.string_at(sram, 0x500)
         tap(8, 360)
         assert word(0x1CF0) == 31, "Opening telepathy did not load"
         verify_rendered_line(31, 0, 0)
         verify_rendered_line(31, 1, 2)
         snapshot("opening-telepathy")
         for _ in range(30):
+            if word(0x1CF0) == 13:
+                break
+            tap(0, 65)
+        assert word(0x1CF0) == 13, "Personalized dialogue did not load"
+        for _ in range(220):
+            if word(0x1CD9) >= 3:
+                break
+            advance(1)
+        assert [word(0x111E0 + 2 * digit) for digit in range(3)] == [5, 2, 7], "Initial beh, final alef or isolated peh did not reach dialogue"
+        assert not any(word(0x111E0 + 2 * digit) for digit in range(3, 6)), "Trailing name cells were not empty"
+        assert any(ram[0x10000 + 656:0x10000 + 672]), "Name pixels missing from the first line"
+        snapshot("name-in-dialogue")
+        tap(0, 85)
+        for _ in range(20):
             if word(0x1CF0) == 13 and ram[0x10] == 7:
                 break
             tap(0, 65)
-        assert word(0x1CF0) == 13 and ram[0x10] == 7, "English fallback or gameplay failed"
+        assert word(0x1CF0) == 13 and ram[0x10] == 7, "Dialogue did not return to gameplay"
         advance(180)  # Let the opening cutscene release the movement lock.
         pointer = core.retro_get_memory_data(3)
         assert pointer, "Snes9x did not expose SNES VRAM"
@@ -204,12 +237,89 @@ def run_smoke(core_path, rom_path, output):
         advance(1300)
         tap(3, 120)
         assert (ram[0x10], ram[0x11]) == (1, 5), "File selection failed after Save and Quit"
+        assert C.string_at(sram + 0x3D9, 8) == bytes.fromhex("010100010201a900")
+        for _ in range(5):
+            if ram[0xC8] == 1:
+                break
+            tap(5, 25)
+        tap(8, 80)
+        assert (ram[0x10], ram[0x11]) == (4, 3), "Could not create second file"
+
+        def choose_key(row, column):
+            for _ in range(32):
+                current_row = ram[0x0B15]
+                current_column = ram[0x0B10]
+                if (current_row, current_column) == (row, column):
+                    tap(8)
+                    return
+                if current_row != row:
+                    tap(5 if current_row < row else 4, 28)
+                else:
+                    tap(7 if (column - current_column) % 32 < 16 else 6, 28)
+            raise AssertionError("Could not reach the Persian keyboard key")
+
+        # Exercise the six-letter limit and backspace on an empty field.
+        for _ in range(7):
+            tap(8)
+        assert C.string_at(sram + 0x8D9, 12) == b"\x00\x01" * 6
+        for _ in range(7):
+            tap(0)
+        assert C.string_at(sram + 0x8D9, 12) == b"\xA9\x00" * 6
+
+        choose_key(3, 30)  # Lam
+        choose_key(0, 0)   # Alef
+        choose_key(3, 30)  # Lam
+        choose_key(3, 26)  # Heh
+        assert C.string_at(sram + 0x8D9, 10) == bytes.fromhex("1a0100011a011e01a900")
+        assert word(0x111EC) == 6, "Lam–alef should consume one display cell"
+        assert [word(0x111E0 + 2 * i) for i in range(6)] == [115, 95, 108, 0, 0, 0]
+        snapshot("name-ligature")
+        tap(3, 100)
+        assert (ram[0x10], ram[0x11]) == (1, 5), "Second name did not save"
+        for _ in range(5):
+            if ram[0xC8] == 3:
+                break
+            tap(5, 25)
+        tap(8, 80)
+        assert (ram[0x10], ram[0x11]) == (2, 3), "Could not open Copy Player"
+        snapshot("name-copy-source")
+        tap(8, 60)
+        assert (ram[0x10], ram[0x11]) == (2, 4), "Copy destination did not open"
+        snapshot("name-copy-target")
+        tap(5, 30)
+        tap(8, 60)
+        assert (ram[0x10], ram[0x11]) == (2, 5), "Copy confirmation did not open"
+        tap(8, 100)
+        assert (ram[0x10], ram[0x11]) == (1, 5), "Copy did not return to file select"
+        assert C.string_at(sram + 0xDD9, 8) == bytes.fromhex("010100010201a900")
         tap(8, 360)
         assert ram[0x10] != 4, "Saved file was treated as a new name slot"
         core.retro_unload_game()
+
+        # Seed the original six-word name representation for a legacy save.
+        # This checks compatibility and the left-to-right run inside Persian.
+        ram = boot()
+        sram = core.retro_get_memory_data(0)
+        legacy = bytearray(clean_slot)
+        struct.pack_into("<6H", legacy, 0x3D9, 11, 8, 13, 10, 0xA9, 0xA9)
+        checksum = (0x5A5A - sum(struct.unpack_from("<639H", legacy))) & 0xFFFF
+        struct.pack_into("<H", legacy, 0x4FE, checksum)
+        C.memmove(sram, bytes(legacy), len(legacy))
+        C.memmove(sram + 0xF00, bytes(legacy), len(legacy))
+        advance(1160)
+        tap(3, 85)
+        assert (ram[0x10], ram[0x11]) == (1, 5)
+        tap(8, 360)
+        for _ in range(30):
+            if word(0x1CF0) == 13:
+                break
+            tap(0, 65)
+        assert word(0x1CF0) == 13, "Legacy file did not reach the Persian dialogue"
+        assert [word(0x111E0 + 2 * i) for i in range(6)] == [266, 269, 264, 267, 0, 0]
+        core.retro_unload_game()
     finally:
         core.retro_deinit()
-    print("Snes9x passed: four intro scenes, save creation, Persian telepathy, scrolling, gameplay and save menu navigation.")
+    print("Snes9x passed: intro/RTL, Persian names and ligatures, dialogue insertion, file copying, save and reload.")
 
 
 if __name__ == "__main__":

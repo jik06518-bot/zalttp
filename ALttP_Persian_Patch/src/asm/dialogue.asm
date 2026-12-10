@@ -1,5 +1,8 @@
 lorom
 
+!formsOut = $7F11E0
+!nameBytes = $7F11EC
+
 ; Verified hook sites in the headerless USA 1.0 image.
 org $8EC4E2
     jml LoadMessage
@@ -33,6 +36,8 @@ LoadMessage:
     rep #$30
     jsr FindMessage
     beq .original
+    jsr PrepareDialogueName
+    jsr FindMessage
     sta $04
     lda.l DialogueTable+2,x
     sta $06
@@ -76,6 +81,27 @@ DrawMessage:
     sta $00
     lda [$00]            ; Leftmost occupied column, expressed in bytes.
     sta $04
+    ldy.w #2
+    lda [$00],y
+    sta $0A
+    stz $0E
+    bmi .padding_done
+    lda.l !nameBytes
+    bne .has_name_width
+    lda.w #2             ; Keep one blank cell if the slot has no name.
+.has_name_width:
+    eor.w #$FFFF
+    sec
+    adc.w #12
+    asl
+    asl
+    asl
+    sta $0E              ; Empty columns in the reserved name field.
+.padding_done:
+    lda $04
+    clc
+    adc $0E
+    sta $0C              ; Leftmost destination column after closing the gap.
 
     ldx.w $0722
     lda.l LineOffsets,x
@@ -102,12 +128,77 @@ DrawMessage:
     sec
     sbc.w #16
     sta.w $0724
+    lda $0A
+    bmi .static
+    sec
+    sbc.w $0724
+    bcc .static
+    pha
+    clc
+    adc $0E
+    cmp.w #96
+    bcs .suffix
+    pla
+    lsr
+    lsr
+    lsr
+    tax
+    lda.l !formsOut,x
+    asl
+    asl
+    asl
+    asl
+    asl
+    tay
+    lda $00
+    pha
+    lda $02
+    pha
+    lda.w #NameDialogueTiles
+    sta $00
+    lda.w #NameDialogueTiles>>16
+    sta $02
+    jsr CopyColumn
+    pla
+    sta $02
+    pla
+    sta $00
+    bra .column_done
+
+.suffix:
+    pla
+    lda.w $0724
+    sec
+    sbc $0E
+    bra .offset
+.static:
+    lda.w $0724
+.offset:
     sec
     sbc $04
     asl                  ; Each column contains two interleaved tiles.
-    inc
-    inc
+    clc
+    adc.w #4
     tay
+    jsr CopyColumn
+.column_done:
+    lda.w $0724
+    cmp $0C
+    beq .complete
+    lda.w $1CD6
+    and.w #$00FF
+    bne .delay
+    jmp .draw_column      ; Speed zero displays the entire line in this frame.
+
+.complete:
+    stz.w $0720
+    stz.w $0724
+    inc.w $1CD9          ; Leave the token active until the last column.
+.delay:
+    sep #$30
+    jml $8ECAD8
+
+CopyColumn:
     lda.w $0724
     clc
     adc $06
@@ -118,23 +209,7 @@ DrawMessage:
     clc
     adc.w #$0150
     tax
-    jsr CopyTile
-
-    lda.w $0724
-    cmp $04
-    beq .complete
-    lda.w $1CD6
-    and.w #$00FF
-    beq .draw_column     ; Speed zero displays the entire line in this frame.
-    bra .delay
-
-.complete:
-    stz.w $0720
-    stz.w $0724
-    inc.w $1CD9          ; Leave the token active until the last column.
-.delay:
-    sep #$30
-    jml $8ECAD8
+    jmp CopyTile
 
 CopyTile:
     lda.w #8
@@ -158,3 +233,4 @@ DialogueTable:
     incbin "table.bin"
 
 incsrc "hud.asm"
+incsrc "names.asm"
