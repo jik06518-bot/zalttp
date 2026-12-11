@@ -89,13 +89,23 @@ def name_screen(source, font_path, encode_tiles):
         stripes.extend(stripe(0x1002 + row*32, [left, *[0x147F]*26, right]))
     for row in (8, 9):
         stripes.extend(struct.pack(">HHH", 0x1004 + row*32, 0x402E, 0x7F14))
-    for address, text, size, columns in (
-        (0x60A4, "نام بازیکن", 17, 24),
-        (0x6104, "ثبت Start   فاصله X   حذف B   ورود A", 12, 24),
-    ):
-        label = tiles(caption_mask(text, size, (columns*8, 16), font_path))
-        for row in range(2):
-            stripes.extend(stripe(address+row*32, label[row*columns:(row+1)*columns]))
+    heading = tiles(caption_mask("نام بازیکن", 17, (192, 16), font_path))
+    for row in range(2):
+        stripes.extend(stripe(0x60A4 + row*32, heading[row*24:(row+1)*24]))
+
+    legend = Image.new("L", (192, 16))
+    legend_border = ImageDraw.Draw(legend)
+    for index, (button, action, split) in enumerate((
+        ("A", "ورود", 12), ("B", "حذف", 12),
+        ("X", "فاصله", 12), ("Start", "ثبت", 28),
+    )):
+        x = index * 48
+        legend_border.rectangle((x, 1, x + split - 1, 14), outline=255)
+        legend.paste(caption_mask(button, 11, (split - 4, 12), font_path), (x + 2, 2))
+        legend.paste(caption_mask(action, 12, (46 - split, 16), font_path), (x + split + 2, 0))
+    labels = tiles(legend)
+    for row in range(2):
+        stripes.extend(stripe(0x6104 + row*32, labels[row*24:(row+1)*24]))
     keys = [tiles(caption_mask(letter, 17, (24, 16), font_path)) for letter in LETTERS]
     for row in range(4):
         for half in range(2):

@@ -79,10 +79,11 @@ its two tilemap rows, and still exercises lam–alef, legacy saves and copy/dele
 
 ## Dialogue and interface update
 
-Framed dialogue uses the game's original BG3 border with a transparent
-interior. The text uses the original white palette entry and a one-pixel
-shadow. One body font size is used for the whole dialogue script. Dense lines
-can render slightly narrower inside the original 168-pixel text area.
+Framed dialogue uses the game's original BG3 border and a solid navy
+interior. The text uses the original white palette entry. One body font size
+is used for the whole dialogue script. Dense lines can render slightly
+narrower inside the original 168-pixel text area. The name-entry legend
+draws controller buttons in separate outlines next to their Persian labels.
 
 Pause-panel headings occupy two tile rows. Hand-drawn digit silhouettes
 use the native counts for rupees, bombs, arrows and keys. The graphics
@@ -99,10 +100,11 @@ stock sweep and unfolding animation. Its right-aligned options use a
 cursor on their right. The test enters the death module, checks the
 loaded art, moves the cursor and continues without saving.
 
-## Transparent dialogue and stock audio
+## Dialogue panels and stock audio
 
-The Snes9x smoke test checks the border and clear tiles, scene detail in
-lit and dark rooms, original white text, and the rendered dialogue tiles.
+The Snes9x smoke test checks the border and uniform navy fill in lit and
+dark rooms, including the lamp message, original white text, and the
+background around the native save cursor.
 The build verifies every original SPC upload stream byte for byte. Audio
 captured over the first 1,160 Snes9x frames is identical in both builds
 and the USA 1.0 ROM. Persian dialogue uses the native `$0C` character sound, and moving

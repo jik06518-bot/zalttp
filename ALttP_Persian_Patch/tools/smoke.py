@@ -108,7 +108,11 @@ def run_smoke(core_path, rom_path, output, graphics=False):
 
     def verify_room_ui():
         state = save_state()
-        for dark, message in ((False, 96), (True, 82)):
+        for dark, message, filename in (
+            (False, 96, "map-item-dialogue"),
+            (False, 81, "lamp-item-dialogue"),
+            (True, 82, "dark-item-dialogue"),
+        ):
             # Seed the quantities and open the two native item messages.
             struct.pack_into("<HH", ram, 0xF360, 294, 294)
             ram[0xF340], ram[0xF343], ram[0xF377], ram[0xF36F] = 1, 37, 65, 8
@@ -126,17 +130,20 @@ def run_smoke(core_path, rom_path, output, graphics=False):
             advance(140)
             border = word(0x1CD2)
             assert vram_word(border) == 0x28F3, "Dialogue frame was removed"
-            assert vram_word(border + 32 + 22) == 0x387F
+            assert vram_word(border + 32 + 22) == 0x39FE
+            assert vram_word(0x7FF0) == 0x00FF, "Dialogue padding has no fill"
+            assert word(0x111EE) == 0x00FF, "Dialogue panel was disabled"
             assert word(0xC534) == 0x7FFF, "Dialogue white was changed"
             for row in range(3):
                 verify_rendered_line(message, row, row)
             data, width, height, pitch = image
             frame = Image.frombytes("RGB", (width, height), data, "raw", "BGR;16", pitch)
-            shades = frame.crop((48, 158, 103, 182)).getcolors()
-            assert shades and len(shades) > 2, "The room is hidden behind the textbox"
+            x, y = (border & 31) * 8, (border >> 5 & 31) * 8
+            shades = frame.crop((x + 9, y + 9, x + 12, y + 55)).getcolors()
+            assert shades == [(138, (16, 32, 65))], "Dialogue padding is not solid navy"
             if dark:
                 assert (ram[0x99], ram[0x9A]) == (2, 0xB3)
-            snapshot("dark-item-dialogue" if dark else "map-item-dialogue")
+            snapshot(filename)
             assert core.retro_unserialize(state, len(state))
 
     def verify_rare_ui():
@@ -271,6 +278,8 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         offset = 0x10000 + row * 0x2A0
         actual = bytes(ram[offset:offset + 0x2A0])
         expected = expected_line(message, line_number)
+        if word(0x111EE):
+            expected[::2] = bytes(pixel ^ 0xFF for pixel in expected[1::2])
         assert actual == expected, f"Incorrect text ink for dialogue {message}"
 
 
@@ -424,6 +433,10 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         snapshot("save-menu")
         tap(5, 65)  # Down
         assert word(0x1CF0) == 10, "Down did not select Save and Quit"
+        panel = ram[0x10000:0x107E0]
+        assert all(bg ^ ink == 0xFF for bg, ink in zip(panel[::2], panel[1::2])), (
+            "The native save cursor exposes the room behind the dialogue"
+        )
         snapshot("save-menu-down")
         tap(4, 65)  # Up
         assert word(0x1CF0) == 9, "Up did not select Continue"
@@ -626,7 +639,7 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         core.retro_deinit()
     print("Snes9x passed: intro/RTL, names, file menus, pause, save/reload and dialogue controls.")
     if graphics:
-        print("Snes9x passed: transparent dialogue, quick item switching, early Start, menu graphics,"
+        print("Snes9x passed: dark dialogue panels, quick item switching, early Start, menu graphics,"
               " dungeon map and bunny colors, ending scenes and credits.")
 
 

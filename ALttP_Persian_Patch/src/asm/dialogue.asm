@@ -2,6 +2,7 @@ lorom
 
 !formsOut = $7F11E0
 !nameBytes = $7F11EC
+!panelFill = $7F11EE
 !columnInk = $7F11F0
 
 ; Verified hook sites in the headerless USA 1.0 image.
@@ -14,6 +15,30 @@ org $8EC984
 org $8ECAB8
     jml DrawMessage
     nop
+
+; Native VWF still draws the choice cursor and symbolic inscriptions.
+; Composite its ink onto the same background as the authored Persian lines.
+org $8ECC19
+    jsl StoreNativeInk
+org $8ECC26
+    jsl StoreNativeInk
+org $8ECCB7
+    jsl StoreNativeInk
+org $8ECCC4
+    jsl StoreNativeInk
+org $8ECC40
+    jsl StoreNativeInkSpill
+org $8ECCDE
+    jsl StoreNativeInkSpill
+
+org $8ED1F9
+    jml InitializeDialoguePanel
+org $8ED03C
+    jml ScrollDialoguePanel
+org $8ED387
+    dw $39FE             ; Last interior column uses the extra panel tile.
+org $808D03
+    dw $07F0             ; Include the panel tile in the dialogue upload.
 
 org $A08000
 
@@ -117,7 +142,7 @@ DrawMessage:
     sta.w $0724          ; Next column starts just to the left of this offset.
     ldx $06
     ldy.w #$02A0
-    lda.w #0
+    lda.l !panelFill
 .clear:
     sta.l $7F0000,x
     inx
@@ -280,11 +305,18 @@ CopyColumn:
     jmp CopyTile
 
 CopyTile:
+    lda.l !panelFill
+    sta $08
 .loop:
     lda [$00],y
-    sta.l $7F0000,x
     ora.l !columnInk
     sta.l !columnInk
+    lda [$00],y
+    xba
+    eor.w #$00FF
+    and $08             ; Fill pixels outside the ink with palette color 1.
+    ora [$00],y
+    sta.l $7F0000,x
     inx
     inx
     iny
@@ -293,6 +325,74 @@ CopyTile:
     and.w #15
     bne .loop
     rts
+
+InitializeDialoguePanel:
+    phb
+    lda.b #$7F
+    pha
+    plb
+    rep #$30
+    lda.l $001CD4
+    and.w #$00FF
+    cmp.w #2            ; Keep deliberately frameless captions clear.
+    bcs .clear
+    lda.w #$00FF
+    bra .fill
+.clear:
+    lda.w #0
+.fill:
+    sta.l !panelFill
+    ldx.w #$07EE
+.word:
+    sta.w $0000,x
+    dex
+    dex
+    bpl .word
+    jml $8ED223
+
+ScrollDialoguePanel:
+    lda.l !panelFill
+    ldx.w #$07DE
+.row:
+    sta.w $0000,x
+    pha
+    txa
+    sec
+    sbc.w #16
+    tax
+    pla
+    cpx.w #$068E
+    bne .row
+    jml $8ED07B
+
+StoreNativeInk:
+    sta.l $7F0001,x
+    lda.l !panelFill
+    beq .done
+    lda.l $7F0001,x
+    eor.b #$FF
+    sta.l $7F0000,x
+.done:
+    rtl
+
+StoreNativeInkSpill:
+    pha
+    lda.l !panelFill
+    beq .clear
+    pla
+    and.w #$FF00
+    pha
+    xba
+    eor.w #$00FF
+    and.w #$00FF
+    ora $01,s
+    sta.l $7F0000,x
+    pla
+    rtl
+.clear:
+    pla
+    sta.l $7F0000,x
+    rtl
 
 LineOffsets:
     dw $0000,$02A0,$0540
