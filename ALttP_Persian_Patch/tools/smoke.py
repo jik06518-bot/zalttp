@@ -15,7 +15,7 @@ class GameInfo(C.Structure):
     ]
 
 
-def run_smoke(core_path, rom_path, output):
+def run_smoke(core_path, rom_path, output, graphics=False):
     output.mkdir(parents=True, exist_ok=True)
     core = C.CDLL(str(core_path.resolve()))
     rom = rom_path.read_bytes()
@@ -92,6 +92,59 @@ def run_smoke(core_path, rom_path, output):
         data, width, height, pitch = image
         Image.frombytes("RGB", (width, height), data, "raw", "BGR;16", pitch).save(
             output / f"{name}.png")
+
+    def vram_word(address):
+        pointer = core.retro_get_memory_data(3)
+        return int.from_bytes(C.string_at(pointer + 2 * address, 2), "little")
+
+    def verify_map():
+        core.retro_serialize_size.restype = C.c_size_t
+        state = C.create_string_buffer(core.retro_serialize_size())
+        for action in (core.retro_serialize, core.retro_unserialize):
+            action.argtypes = [C.c_void_p, C.c_size_t]
+            action.restype = C.c_bool
+        assert core.retro_serialize(state, len(state))
+        for palace, name in ((4, "dungeon-map"), (10, "dungeon-level")):
+            # Enter the native map module from stabilized indoor gameplay.
+            ram[0x10], ram[0x11], ram[0x10C] = 14, 3, 7
+            ram[0x200], ram[0x20D], ram[0x40C] = 0, 0, palace
+            ram[0xA0], ram[0xA1] = 0xC8, 0
+            ram[0xF368], ram[0xF369] = 255, 255
+            advance(120)
+            assert (ram[0x10], ram[0x11], ram[0x200]) == (14, 3, 3)
+            if palace == 10:
+                assert 0x2180 <= vram_word(0x6085) < 0x21C0, "Localized stage number was not selected"
+            assert any(0x2180 <= vram_word(0x6084 + col) < 0x21C0 for col in range(6))
+            snapshot(name)
+            assert core.retro_unserialize(state, len(state))
+
+    def verify_ending():
+        for frame in range(1160):
+            advance(1)
+            if frame == 95:
+                snapshot("startup-logo")
+        snapshot("title-logo")
+        # Seed the original ending entry from a clean title session, then let
+        # all scene transitions and the entire credit roll run uninterrupted.
+        ram[0x10], ram[0x11], ram[0xB0] = 0x1A, 0, 0
+        seen = set()
+        for _ in range(30000):
+            advance(1)
+            assert ram[0x10] == 0x1A, "Ending left its native scene module"
+            stage = ram[0x11]
+            if stage < 32 and stage & 1 and word(0xC8) == 128:
+                assert any(0x3D80 <= vram_word(0x6240 + col) < 0x3E00 for col in range(32))
+                seen.add(stage)
+                snapshot(f"ending-scene-{stage // 2 + 1:02}")
+            if stage == 34 and word(0xCA) in (20, 131, 350) and word(0xEA) % 8 == 3 and ram[0x1A] % 4 == 2:
+                snapshot(f"credits-row-{word(0xCA):03}")
+            if stage == 38:
+                assert seen == set(range(1, 32, 2)), "Some epilogue scenes were skipped"
+                assert [vram_word(0x6903 + col) for col in range(3)] == [0x3CE6] * 3
+                advance(60)
+                snapshot("ending-final")
+                return
+        raise AssertionError("Credits did not finish scrolling")
 
     def expected_line(message, line_number):
         entry = 0x100800 + 4 * message
@@ -209,6 +262,8 @@ def run_smoke(core_path, rom_path, output):
         life_tiles = C.string_at(pointer + 0x7558 * 2, 32)
         assert life_tiles != bytes(32) and life_tiles in rom[0x101000:0x101100], "HUD label not uploaded"
         snapshot("gameplay")
+        if graphics:
+            verify_map()
         # Walk from the bed to the doorway before trying Select. The
         # original game disables the save menu indoors at this point.
         advance(106, 5)  # Get off the bed and clear the table.
@@ -422,9 +477,15 @@ def run_smoke(core_path, rom_path, output):
         tap(5, 65)
         assert ram[0x1CE8] == 1, "Down did not change the native choice"
         core.retro_unload_game()
+        if graphics:
+            ram = boot()
+            verify_ending()
+            core.retro_unload_game()
     finally:
         core.retro_deinit()
-    print("Snes9x passed: intro/RTL, Persian names, file copy and deletion, pause item selection, save and reload.")
+    print("Snes9x passed: intro/RTL, names, file menus, pause, save/reload and dialogue controls.")
+    if graphics:
+        print("Snes9x passed: dungeon headings, all 16 ending scenes, credits and final statistics.")
 
 
 if __name__ == "__main__":
@@ -432,5 +493,6 @@ if __name__ == "__main__":
     parser.add_argument("core", type=Path)
     parser.add_argument("rom", type=Path)
     parser.add_argument("screenshots", type=Path)
+    parser.add_argument("--graphics", action="store_true", help="also run dungeon map and ending fixtures")
     args = parser.parse_args()
-    run_smoke(args.core, args.rom, args.screenshots)
+    run_smoke(args.core, args.rom, args.screenshots, args.graphics)

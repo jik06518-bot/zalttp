@@ -41,11 +41,6 @@ The submitted translation JSON contains all 397 IDs. A proposed
 contains the prior 77 enabled messages while the submission is reviewed.
 [Translation review](translation-review-fa.md)
 
-Hardware, other choice prompts and menus, the ending, and a full
-playthrough remain unverified. Most text
-still uses the source language. Do not treat this preview as a complete
-translation.
-
 ## Expanded script
 
 The 382-message build passed the Snes9x regression run. Two test-scene
@@ -54,3 +49,21 @@ the Persian digit tiles in left-to-right numeric order, and Down changed
 the selected response in a translated two-option dialogue. Floating IPS
 reproduced the built ROM byte-for-byte. The complete story and every
 choice branch still need individual playthrough coverage.
+
+## Title, map, HUD and ending
+
+Snes9x rendered the Persian startup and title logos, the dungeon map labels and
+floor numbers, and the 16 ending scenes. The ending fixture enters the native
+ending from a clean title session and follows its transitions through the rolling
+credits, the statistics and the final sprite. The map fixture starts from indoor
+gameplay and checks both map headings, including the native stage-number lookup.
+The HUD uses Persian glyphs for the main item and resource counters. The world
+map is pictorial in the USA ROM and keeps its native icons and movement.
+
+The ending loads scene glyphs alongside the native tileset while the screen is
+blank. During the scroll, it uploads the next row's glyphs in short transfers on
+frames between the native tilemap updates. The native statistics still compute
+and display their counts. Floating IPS reproduced the built image byte for byte.
+
+Hardware, a complete playthrough, every choice branch and every rare HUD state
+still need individual verification.

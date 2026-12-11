@@ -21,6 +21,8 @@ UploadLifeLabel:
     inx
     cpx.w #32
     bne .copy
+    jsl UploadPersianCounters
+    rep #$30
     lda.w #$7800         ; Next stock decompression destination.
     sta.w $2116
     plx

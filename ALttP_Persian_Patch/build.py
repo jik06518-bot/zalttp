@@ -18,9 +18,12 @@ from tools import patch
 from tools.script import MESSAGE_COUNT, iter_messages
 from tools.persian_names import prepare_name_assets, STRIPES_START, NAME_TOKEN
 from tools.menus import patch_file_labels, patch_pause_labels
+from tools.credits import credit_warmup, end_art, roll_stripes, scene_stripes
+from tools.screens import boot_logo, counter_tiles, dungeon_map_letters, title_letters
 
 ROOT = Path(__file__).resolve().parent
 FONT = ROOT / "assets/font/Vazirmatn-Medium.ttf"
+PIXEL_FONT = ROOT / "assets/font/Unixel-Regular.ttf"
 SHA1 = "6d4f10a8b10e10dbe624cb23cf03b88bb8252973"
 WIDTH, HEIGHT = 168, 16
 BANK_SIZE = 0x8000
@@ -230,7 +233,7 @@ def assemble(source, messages, asar, scratch):
             raise ValueError(f"Message {index} exceeds its bank")
         if used + size > BANK_SIZE:
             slot, used = slot + 1, 0
-        if slot >= 0x3F:  # Bank $BF contains the pause item bitmaps.
+        if slot >= 0x3E:  # Banks $BE–$BF hold screen graphics and credits.
             raise ValueError("Translation data exceeds the expanded ROM")
         address = 0x8000 + used
         blob = message_record(stream, lines, address)
@@ -254,14 +257,29 @@ def assemble(source, messages, asar, scratch):
     (scratch / "pause_titles.bin").write_bytes(pause_titles)
     (scratch / "pause_items.bin").write_bytes(pause_items)
     path = scratch / "target.sfc"
-    path.write_bytes(target)
     (scratch / "table.bin").write_bytes(pointers)
     hud = Image.new("L", (16, 8))
     font_hud = ImageFont.truetype(str(FONT), 8)
     ImageDraw.Draw(hud).text((7, 5), "جان", 255, font=font_hud,
                             anchor="ms", direction="rtl", language="fa")
     (scratch / "hud.bin").write_bytes(encode_tiles(hud, 100, hud_palette=True))
-    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm"):
+    title, copyright_art = title_letters(target, FONT, PIXEL_FONT)
+    (scratch / "boot_logo.bin").write_bytes(boot_logo(target, FONT))
+    (scratch / "title_tiles.bin").write_bytes(title)
+    (scratch / "copyright_tiles.bin").write_bytes(copyright_art)
+    map_tiles, map_level, map_floors = dungeon_map_letters(target, PIXEL_FONT, encode_tiles)
+    (scratch / "dungeon_map_tiles.bin").write_bytes(map_tiles)
+    (scratch / "dungeon_level.bin").write_bytes(map_level)
+    (scratch / "dungeon_map_floors.bin").write_bytes(map_floors)
+    (scratch / "counter_tiles.bin").write_bytes(counter_tiles(PIXEL_FONT, encode_tiles))
+    (scratch / "credits_scenes.bin").write_bytes(scene_stripes(PIXEL_FONT, encode_tiles))
+    credits_first, credits_last = roll_stripes(PIXEL_FONT, encode_tiles)
+    (scratch / "credits_roll_first.bin").write_bytes(credits_first)
+    (scratch / "credits_roll_last.bin").write_bytes(credits_last)
+    (scratch / "credits_warmup.bin").write_bytes(credit_warmup(credits_first, PIXEL_FONT, encode_tiles))
+    (scratch / "end_tiles.bin").write_bytes(end_art(FONT))
+    path.write_bytes(target)
+    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm"):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
     subprocess.run([asar, str(scratch / "dialogue.asm"), str(path)], check=True)
     target = path.read_bytes()

@@ -1,0 +1,129 @@
+"""Generate Persian lettering for the title and other native graphic surfaces."""
+import struct
+
+from PIL import Image, ImageDraw, ImageFont
+
+from tools.menus import Atlas, pack_words, pc
+
+
+def caption_mask(text, size, bounds, font_path, stroke=0, align_right=False):
+    """Fit shaped text inside its pixel box without cutting off dots."""
+    width, height = bounds
+    image = Image.new("L", bounds)
+    draw = ImageDraw.Draw(image)
+    for point in range(size, 5, -1):
+        font = ImageFont.truetype(str(font_path), point)
+        options = dict(font=font, direction="rtl", language="fa", stroke_width=stroke)
+        left, top, right, bottom = draw.textbbox((0, 0), text, **options)
+        w, h = right - left, bottom - top
+        if w <= width and h <= height:
+            x = width - w if align_right else (width - w) // 2
+            draw.text((x - left, (height - h) // 2 - top), text, 255, **options)
+            return image.point(lambda value: 255 if value >= 105 else 0)
+    raise ValueError(f"Graphic lettering does not fit: {text!r}")
+
+
+def tiles_4bpp(image):
+    for y0 in range(0, image.height, 8):
+        for x0 in range(0, image.width, 8):
+            planes = bytearray(32)
+            for y in range(8):
+                for x in range(8):
+                    color = image.getpixel((x0 + x, y0 + y))
+                    for bit in range(4):
+                        planes[(bit // 2) * 16 + y * 2 + bit % 2] |= ((color >> bit) & 1) << (7 - x)
+            yield bytes(planes)
+
+
+def paint_caption(image, text, size, box, font_path, color, outline=0):
+    x, y, w, h = box
+    mask = caption_mask(text, size, (w, h), font_path)
+    if outline:
+        from PIL import ImageFilter
+        image.paste(outline, (x, y), mask.filter(ImageFilter.MaxFilter(3)))
+    image.paste(color, (x, y), mask)
+
+
+def title_letters(target, font_path, pixel_font):
+    """Reuse the title BG1 stripe footprint, with new 4bpp lettering."""
+    image = Image.new("P", (256, 224))
+    paint_caption(image, "افسانهٔ زلدا", 41, (80, 78, 128, 42), font_path, 12, 10)
+    paint_caption(image, "پیوندی به گذشته", 20, (80, 124, 128, 24), font_path, 12, 1)
+
+    atlas = {}
+    tiles = list(tiles_4bpp(image))
+    offset, end = pc(0x8CDD6D), pc(0x8CDF15)
+    while offset < end:
+        address, length = struct.unpack_from(">HH", target, offset)
+        count = (length + 1) // 2
+        y, x = divmod(address - 0x1000, 32)
+        x = (36 - count) // 2
+        struct.pack_into(">H", target, offset, 0x1000 + y * 32 + x)
+        row = tiles[y * 32 + x:y * 32 + x + count]
+        values = [0x1800 | (0x100 + atlas.setdefault(tile, len(atlas))) if any(tile)
+                  else 0x1800 | (0x100 + atlas.setdefault(bytes(32), len(atlas))) for tile in row]
+        target[offset + 4:offset + 4 + 2 * count] = pack_words(values)
+        offset += length + 5
+    if offset != end or len(atlas) > 128:
+        raise ValueError("Unexpected title stripe or tile capacity")
+
+    # The original subtitle and logo are on BG1. The copyright is a
+    # separate horizontal strip of 13 OBJ tiles with a different palette.
+    copyright_image = Image.new("P", (104, 8))
+    paint_caption(copyright_image, "© ۱۹۹۱، ۱۹۹۲ نینتندو", 10, (0, 0, 104, 8), pixel_font, 9)
+    copyright_tiles = b"".join(tiles_4bpp(copyright_image))
+    sprite = pc(0x8CC868)  # 13 eight-byte copyright OAM descriptors.
+    for i in range(13):
+        if target[sprite + i * 8] != i * 8 or target[sprite + i * 8 + 6] != 0:
+            raise ValueError("Unexpected copyright sprite descriptor")
+        target[sprite + i * 8 + 4] = 0x40 + i
+    return b"".join(atlas), copyright_tiles
+
+
+def boot_logo(target, font_path):
+    start = pc(0x8CED7A)
+    if target[start:start + 8] != bytes.fromhex("60 70 80 88 69 6B 6D 6E"):
+        raise ValueError("Unexpected Nintendo startup logo")
+    target[start:start + 8] = bytes.fromhex("60 70 80 90 80 82 84 86")
+    image = Image.new("P", (64, 16))
+    paint_caption(image, "نینتندو", 19, (0, 0, 64, 16), font_path, 1)
+    return b"".join(tiles_4bpp(image))
+
+
+def counter_tiles(font_path, encode_tiles):
+    tiles = bytearray()
+    for digit in "۰۱۲۳۴۵۶۷۸۹":
+        image = caption_mask(digit, 10, (8, 8), font_path)
+        tiles.extend(encode_tiles(image, 100, hud_palette=True))
+    return bytes(tiles)
+
+
+def dungeon_map_letters(target, font_path, encode_tiles):
+    atlas = Atlas(0x180, font_path, encode_tiles)
+    cells = atlas.line("نقشه", 6, 2, 0x2000, font_size=15, blank=0x207F)
+    for index, address in enumerate((0x8EDACC, 0x8EDADC)):
+        start = pc(address)
+        if target[start + 2:start + 4] != b"\0\x0b":
+            raise ValueError("Unexpected dungeon map heading stripe")
+        target[start + 4:start + 16] = pack_words(cells[index * 6: index * 6 + 6])
+
+    phase = atlas.line("مرحله", 4, 2, 0x2000, font_size=14, blank=0x207F)
+    packet = bytearray()
+    for row in range(2):
+        packet.extend(struct.pack(">HH", 0x6084 + row * 32, 11))
+        packet.extend(pack_words([0x207F, 0x207F, *phase[row * 4:row * 4 + 4]]))
+    digits = [atlas.line(digit, 1, 2, 0x2000, font_size=14, blank=0x207F)
+              for digit in "۱۲۳۴۵۶۷۸"]
+    for row, address in enumerate((0x8AE176, 0x8AE186)):
+        start = pc(address)
+        target[start:start + 16] = pack_words([digit[row] for digit in digits])
+
+    minus = Image.new("P", (8, 8))
+    ImageDraw.Draw(minus).rectangle((1, 3, 5, 3), fill=6)
+    floor_numbers = bytearray(next(tiles_4bpp(minus)) + bytes(32))
+    for digit in "۱۲۳۴۵۶۷۸":
+        mask = caption_mask(digit, 10, (8, 8), font_path)
+        art = Image.new("P", (8, 8))
+        art.paste(6, (0, 0), mask)
+        floor_numbers.extend(next(tiles_4bpp(art)))
+    return atlas.bytes(0x40), packet, floor_numbers
