@@ -10,4 +10,7 @@
   `8b826de3f93d5981df9bdf6d471fd694d909f5a5` under
   [SIL OFL 1.1](assets/font/Unixel-OFL.txt).
 - Reference material for format research: snesrev/zelda3.
+- Visual reference for the inventory and the palette refresh. The Persian
+  patch has its own layout, colors and artwork.
+  [A Link to the Past Redux](https://github.com/ShadowOne333/A-Link-to-the-Past-Redux/tree/10d39d9f4454bb0d45a8ae720955f424d9f0c7ca)
 - Assembly and emulator validation: Asar and Snes9x.

@@ -31,24 +31,36 @@ UploadPauseAtlas:
     rep #$20
     lda.w #$0080
     sta.w $2115
-    lda.w #$7C00
+    lda.w #$7A80        ; Reclaim the obsolete English inventory glyphs.
     sta.w $2116
     lda.w #$1801
     sta.w $4300
     lda.w #PauseLabelTiles
     sta.w $4302
-    lda.w #PauseLabelTilesEnd-PauseLabelTiles
+    lda.w #$0200
     sta.w $4305
     sep #$20
     lda.b #PauseLabelTiles>>16
     sta.w $4304
     lda.b #1
     sta.w $420B
+    rep #$20
+    lda.w #$7C00
+    sta.w $2116
+    lda.w #PauseLabelTiles+$0200
+    sta.w $4302
+    lda.w #PauseLabelTilesEnd-PauseLabelTiles-$0200
+    sta.w $4305
+    sep #$20
+    lda.b #1
+    sta.w $420B
     stz.w $2116
     stz.w $0710
     jml $808CE3
 .item:
-    rep #$20
+    rep #$30
+    jsr DrawPauseEquipmentTop
+    sep #$10
     lda.w $122C          ; Top-left cell of the current item's text box.
     and.w #$FFC0
     cmp.w #$2700
@@ -86,29 +98,61 @@ DrawPauseItemsTitle:
     lda.w #$3CF9
     sta.w $1146
     sta.w $1148
-    lda.l PauseTitles
-    sta.w $119E
-    lda.l PauseTitles+2
-    sta.w $11A0
-    lda.l PauseTitles+4
-    sta.w $11A2
-    lda.l PauseTitles+6
-    sta.w $11A4
+    phx
+    ldx.w #10
+.loop:
+    lda.l PauseTitles,x
+    cmp.w #$24F5
+    beq .lower
+    sta.w $115A,x
+.lower:
+    lda.l PauseTitles+12,x
+    sta.w $119A,x
+    dex
+    dex
+    bpl .loop
+    plx
     jml $8DE478
 
 DrawPauseActionsTitle:
     lda.w #$24F9
     sta.w $1546
     sta.w $1548
-    lda.l PauseTitles+8
-    sta.w $155E
-    lda.l PauseTitles+10
-    sta.w $1560
-    lda.l PauseTitles+12
-    sta.w $1562
-    lda.l PauseTitles+14
-    sta.w $1564
+    phx
+    ldx.w #10
+.loop:
+    lda.l PauseTitles+24,x
+    cmp.w #$24F5
+    beq .lower
+    sta.w $155A,x
+.lower:
+    lda.l PauseTitles+36,x
+    sta.w $159A,x
+    dex
+    dex
+    bpl .loop
+    plx
     jml $8DE7B4
+
+DrawPauseEquipmentTop:
+    ldx.w #14
+.equipment:
+    lda.l PauseTitles+48,x
+    cmp.w #$24F5
+    beq .check_dungeon
+    sta.w $156C,x        ; Reserve the right part of the border for the title.
+.check_dungeon:
+    lda.w $040C
+    and.w #$00FF
+    cmp.w #$00FF
+    beq .next
+    lda.l PauseTitles+64,x
+    sta.w $166C,x        ; Replace the separator with the upper title row.
+.next:
+    dex
+    dex
+    bpl .equipment
+    rts
 
 PauseTitles:
     incbin "pause_titles.bin"

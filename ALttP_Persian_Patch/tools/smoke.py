@@ -97,13 +97,43 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         pointer = core.retro_get_memory_data(3)
         return int.from_bytes(C.string_at(pointer + 2 * address, 2), "little")
 
-    def verify_map():
+    def save_state():
         core.retro_serialize_size.restype = C.c_size_t
         state = C.create_string_buffer(core.retro_serialize_size())
         for action in (core.retro_serialize, core.retro_unserialize):
             action.argtypes = [C.c_void_p, C.c_size_t]
             action.restype = C.c_bool
         assert core.retro_serialize(state, len(state))
+        return state
+
+    def verify_room_ui():
+        state = save_state()
+        for dark, message in ((False, 96), (True, 82)):
+            # Seed the quantities and open the two native item messages.
+            struct.pack_into("<HH", ram, 0xF360, 294, 294)
+            ram[0xF340], ram[0xF343], ram[0xF377], ram[0xF36F] = 1, 37, 65, 8
+            advance(20)
+            counters = [word(0xC740 + 2 * col) & 0x3FF for col in range(8, 19)]
+            assert set(range(0x92, 0x9A)).issubset(counters), counters
+            if dark:
+                # The stock dungeon subtraction settings. The background
+                # renderer should preserve them while drawing its BG3 tiles.
+                ram[0x1C], ram[0x1D] = 0x16, 1
+                ram[0x99], ram[0x9A] = 2, 0xB3
+                ram[0x9C], ram[0x9D], ram[0x9E] = 0x28, 0x48, 0x88
+            ram[0x10], ram[0x11], ram[0x10C], ram[0x1CD8] = 14, 2, 7, 0
+            struct.pack_into("<H", ram, 0x1CF0, message)
+            advance(140)
+            assert ram[0x111EE] and vram_word(0x7FF0) == 0x00EE
+            for row in range(3):
+                verify_rendered_line(message, row, row)
+            if dark:
+                assert (ram[0x99], ram[0x9A]) == (2, 0xB3)
+            snapshot("dark-item-dialogue" if dark else "map-item-dialogue")
+            assert core.retro_unserialize(state, len(state))
+
+    def verify_map():
+        state = save_state()
         for palace, name in ((4, "dungeon-map"), (10, "dungeon-level")):
             # Enter the native map module from stabilized indoor gameplay.
             ram[0x10], ram[0x11], ram[0x10C] = 14, 3, 7
@@ -163,8 +193,14 @@ def run_smoke(core_path, rom_path, output, graphics=False):
 
     def verify_rendered_line(message, line_number, row):
         offset = 0x10000 + row * 0x2A0
-        if bytes(ram[offset:offset + 0x2A0]) != expected_line(message, line_number):
+        actual = bytes(ram[offset:offset + 0x2A0])
+        expected = expected_line(message, line_number)
+        if ram[0x111EE]:
+            assert actual[1::2] == expected[1::2], f"Incorrect text ink for dialogue {message}"
+            assert 0xEE in actual[::2] and 0xBB in actual[::2], "Missing dialogue tint"
+        elif actual != expected:
             raise AssertionError(f"Incorrect SNES tile graphics for dialogue {message}")
+
 
     core.retro_init()
     try:
@@ -249,6 +285,8 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         assert [word(0x111E0 + 2 * digit) for digit in range(3)] == [5, 2, 7], "Initial beh, final alef or isolated peh did not reach dialogue"
         assert not any(word(0x111E0 + 2 * digit) for digit in range(3, 6)), "Trailing name cells were not empty"
         assert any(ram[0x10000 + 656:0x10000 + 672]), "Name pixels missing from the first line"
+        assert ram[0x111EE], "Bordered gameplay dialogue did not enable the tint"
+        assert vram_word(0x7FF0) == 0x00EE, "Box margin used an empty tile"
         snapshot("name-in-dialogue")
         tap(0, 85)
         for _ in range(20):
@@ -263,6 +301,7 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         assert life_tiles != bytes(32) and life_tiles in rom[0x101000:0x101100], "HUD label not uploaded"
         snapshot("gameplay")
         if graphics:
+            verify_room_ui()
             verify_map()
         # Walk from the bed to the doorway before trying Select. The
         # original game disables the save menu indoors at this point.
@@ -471,7 +510,8 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         actual = [bytes(ram[row + i:row + i + 16]) + bytes(ram[row + 0x150 + i:row + 0x160 + i])
                   for i in range(0, 0x150, 16)]
         four, seven = [rom[atlas + d * 32:atlas + (d + 1) * 32] for d in (4, 7)]
-        assert any(a == four and b == seven for a, b in zip(actual, actual[1:])), "Dynamic BCD digits did not render"
+        assert any(a[1::2] == four[1::2] and b[1::2] == seven[1::2]
+                   for a, b in zip(actual, actual[1:])), "Dynamic BCD digits did not render"
         snapshot("dynamic-number")
         core.retro_unload_game()
 

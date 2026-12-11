@@ -16,12 +16,13 @@ def pack_words(values):
 
 
 class Atlas:
-    def __init__(self, base, font_path, encode_tiles, opaque=False):
+    def __init__(self, base, font_path, encode_tiles, opaque=False, first_slots=()):
         self.base = base
         self.encode_tiles = encode_tiles
         self.font_path = font_path
         self.tiles = {}
         self.opaque = opaque
+        self.first_slots = first_slots
 
     def raster(self, text, cols, rows, font_size=11, inset=0):
         image = Image.new("L", (cols * 8, rows * 8))
@@ -57,7 +58,8 @@ class Atlas:
                 out.append(blank)
             else:
                 index = self.tiles.setdefault(tile, len(self.tiles))
-                out.append(palette | (self.base + index))
+                out.append(palette | (self.first_slots[index] if index < len(self.first_slots)
+                                      else self.base + index - len(self.first_slots)))
         return out
 
     def bytes(self, capacity):
@@ -113,12 +115,13 @@ PAUSE_TABLES = [
     (0x8DF5A9, 8, 2, ["آینهٔ جادویی"]),
     (0x8DF5C9, 8, 2, ["کمان نقره‌ای", "کمان", "کمان نقره‌ای"]),
     (0x8DF931, 5, 2, ["بلند کردن ۲", "بلند کردن ۳"]),
-    (0x8DED09, 8, 1, ["تجهیزات", "ابزار سیاه‌چال"]),
 ]
 
 
 def patch_pause_labels(target, font_path, encode_tiles):
-    atlas = Atlas(PAUSE_TILE_BASE, font_path, encode_tiles, opaque=True)
+    # The stock English ability and item font occupied $150–$16F.
+    atlas = Atlas(PAUSE_TILE_BASE, font_path, encode_tiles, opaque=True,
+                  first_slots=range(0x150, 0x170))
 
     def label(text, cols, rows, palette=0x2400, font_size=13, inset=0):
         return atlas.line(text, cols, rows, palette, font_size, blank=palette | 0xF5, inset=inset)
@@ -139,9 +142,11 @@ def patch_pause_labels(target, font_path, encode_tiles):
         start = pc(address)
         target[start:start + len(values) * 2] = pack_words(values)
 
-    for address, title in [(0x8DE860, "آویزها"), (0x8DE914, "بلورها")]:
-        start = pc(address) + (10 + 1) * 2
-        target[start:start + 16] = pack_words(label(title, 8, 1))
+    for address, title in ((0x8DE860, "آویزها"), (0x8DE914, "بلورها")):
+        cells = label(title, 8, 2, font_size=16, inset=2)
+        for row in range(2):
+            start = pc(address) + (11 + row * 10) * 2
+            target[start:start + 16] = pack_words(cells[row * 8:(row + 1) * 8])
 
     for entry, title in enumerate(("بلند کردن ۱", "خواندن", "گفت‌وگو", None,
                                   "کشیدن", "دویدن", "شنا", None)):
@@ -149,8 +154,26 @@ def patch_pause_labels(target, font_path, encode_tiles):
             start = pc(0x8DF959) + entry * 20
             target[start:start + 20] = pack_words(label(title, 5, 2, 0x2C00, inset=2))
 
-    items = label("ابزار", 4, 1)
-    actions = label("کنش‌ها", 4, 1)
+    # Free the lower title row by moving all action labels down one tile.
+    for first, last, opcode in ((0x8DE6F6, 0x8DE732, 0x99), (0x8DE823, 0x8DE85F, 0x8D)):
+        # Move the lower store first so the search cannot match a store
+        # that was just moved into its old destination.
+        for column in range(5):
+            for row in (1, 0):
+                destination = 0x1588 + column * 2 + row * 0x40
+                pattern = bytes((opcode,)) + struct.pack("<H", destination)
+                start = target.find(pattern, pc(first), pc(last))
+                if start < 0:
+                    raise ValueError(f"Missing action label store at {destination:04X}")
+                struct.pack_into("<H", target, start + 1, destination + 0x40)
+
+    items = label("ابزار", 6, 2, font_size=16, inset=2)
+    actions = label("کنش‌ها", 6, 2, font_size=16, inset=2)
+    equipment = label("تجهیزات", 8, 2, font_size=16, inset=2)
+    dungeon = label("ابزار سیاه‌چال", 8, 2, font_size=15, inset=2)
+    start = pc(0x8DED09)
+    target[start:start + 32] = pack_words(equipment[8:] + dungeon[8:])
     if len(item_images) > 64:
         raise ValueError("Too many dynamic pause item labels")
-    return atlas.bytes(0x70), pack_words(items + actions), b"".join(item_images)
+    return (atlas.bytes(0x90), pack_words(items + actions + equipment[:8] + dungeon[:8]),
+            b"".join(item_images))

@@ -18,6 +18,7 @@ from tools import patch
 from tools.script import MESSAGE_COUNT, iter_messages
 from tools.persian_names import prepare_name_assets, NAME_TOKEN
 from tools.menus import patch_file_labels, patch_pause_labels
+from tools.palettes import patch_palettes
 from tools.credits import credit_warmup, end_art, roll_stripes, scene_stripes
 from tools.screens import boot_logo, caption_mask, counter_tiles, dungeon_map_letters, title_letters
 
@@ -26,6 +27,7 @@ FONT = ROOT / "assets/font/PersianScreen-Regular.ttf"
 PIXEL_FONT = ROOT / "assets/font/Unixel-Regular.ttf"
 SHA1 = "6d4f10a8b10e10dbe624cb23cf03b88bb8252973"
 WIDTH, HEIGHT = 168, 16
+BODY_SIZE = 13
 BANK_SIZE = 0x8000
 COMMANDS = {
     "NextPic": (0x67, False), "Name": (0x6A, False), "Window": (0x6B, True),
@@ -84,44 +86,59 @@ def rasterize_line(line, font, gutter=0):
     if any(ord(c) < 32 or c in "[]كي" for c in "".join(pieces[::2])):
         raise ValueError(f"Invalid dialogue characters: {line!r}")
 
-    image = Image.new("L", (WIDTH, HEIGHT))
+    # Shape once at the common body size, then fit only the horizontal
+    # advance. Dynamic fields retain their eight-pixel tile boundaries.
     layout = dict(font=font, anchor="rs", direction="rtl", language="fa")
-    draw = ImageDraw.Draw(image)
-
-    def fragment(text, right_edge):
+    fragments = []
+    for text in pieces[::2]:
         if not text.strip():
-            return right_edge
-        position = (right_edge, 11)
-        left, top, right, bottom = draw.textbbox(position, text, **layout)
-        baseline_shift = max(-top, min(0, HEIGHT - bottom))
-        if left < max(gutter, 8 if cursor else 1) or right >= WIDTH - 1 or bottom + baseline_shift > HEIGHT:
-            raise ValueError(f"Line fails the {WIDTH}×{HEIGHT} pixel budget: {line!r} {(left, top, right, bottom)}")
-        draw.text((position[0], position[1] + baseline_shift), text, 255, **layout)
-        return left
-
-    right = WIDTH - 4
-    name_start = None
-    for i, piece in enumerate(pieces):
-        if i % 2 == 0:
-            right = fragment(piece, right)
+            fragments.append(None)
             continue
-        edge = WIDTH if i == 1 and not pieces[0].strip() else ((right - 2) // 8) * 8
-        if piece == NAME_TOKEN:
-            name_start = edge - 48
-            right = name_start
-        else:
-            for index in reversed(re.findall(r"Number (\d+)", piece)):
-                edge -= 8
-                numbers[edge // 8] = int(index)
-            right = edge
-        if right < max(gutter, 8 if cursor else 0):
-            raise ValueError(f"Dynamic field does not fit: {line!r}")
-        right -= 2
+        left, top, right, bottom = font.getbbox(text, anchor="rs", direction="rtl", language="fa")
+        fragment = Image.new("L", (right - left, bottom - top))
+        ImageDraw.Draw(fragment).text((-left, -top), text, 255, **layout)
+        fragments.append((fragment, top))
 
-    if cursor:
-        x = 16 if gutter == 32 else 0
-        draw.line(((x, 5), (x + 4, 8), (x, 11)), fill=255)
-    return encode_tiles(image, 99, shadow=False), name_start, numbers
+    minimum = max(gutter, 8 if cursor else 1)
+    for percent in (100, 96, 92, 88, 84, 80, 76):
+        image = Image.new("L", (WIDTH, HEIGHT))
+        right = WIDTH - 4
+        name_start = None
+        numbers = {}
+        for index, piece in enumerate(pieces):
+            if index % 2 == 0:
+                item = fragments[index // 2]
+                if item is None:
+                    continue
+                art, top = item
+                width = max(1, round(art.width * percent / 100))
+                height = min(HEIGHT, art.height)
+                right -= width
+                if right < minimum:
+                    break
+                if (width, height) != art.size:
+                    art = art.resize((width, height), Image.Resampling.BOX)
+                y = max(0, min(11 + top, HEIGHT - height))
+                image.paste(art, (right, y))
+                continue
+            edge = WIDTH if index == 1 and not pieces[0].strip() else ((right - 2) // 8) * 8
+            if piece == NAME_TOKEN:
+                name_start = edge - 48
+                right = name_start
+            else:
+                for selector in reversed(re.findall(r"Number (\d+)", piece)):
+                    edge -= 8
+                    numbers[edge // 8] = int(selector)
+                right = edge
+            if right < minimum - 1:
+                break
+            right -= 2
+        else:
+            if cursor:
+                x = 16 if gutter == 32 else 0
+                ImageDraw.Draw(image).line(((x, 5), (x + 4, 8), (x, 11)), fill=255)
+            return encode_tiles(image, 99, shadow=False), name_start, numbers
+    raise ValueError(f"Line fails the {WIDTH}×{HEIGHT} pixel budget: {line!r}")
 
 
 def encode_tiles(image, threshold, hud_palette=False, shadow=True):
@@ -175,14 +192,7 @@ def encode_message(tokens, font):
         can_draw = False
         stream.append(len(lines))
         line = "".join(pending)
-        for size in (15, 14, 13, 12, 11):
-            try:
-                face = font if size == font.size else ImageFont.truetype(str(FONT), size)
-                lines.append(compact_line(*rasterize_line(line, face, gutter)))
-                break
-            except ValueError:
-                if size == 11:
-                    raise
+        lines.append(compact_line(*rasterize_line(line, font, gutter)))
         pending.clear()
 
     for token in tokens:
@@ -221,7 +231,7 @@ def verify_message_controls(source, messages):
 def assemble(source, messages, asar, scratch):
     if not features.check_feature("raqm"):
         raise ValueError("Pillow must be built with libraqm for Arabic shaping and Unicode BiDi")
-    font = ImageFont.truetype(str(FONT), 15)
+    font = ImageFont.truetype(str(FONT), BODY_SIZE)
     # Reserve $A0 for code and pointers. Store each message record inside one bank.
     target = bytearray(source.ljust(0x400000, b"\0"))
     pointers = bytearray(MESSAGE_COUNT * 4)
@@ -245,6 +255,7 @@ def assemble(source, messages, asar, scratch):
         used += len(blob)
 
     target[0x7FD7] = 0x0C  # 4 MiB
+    patch_palettes(target)
     name_tiles, keyboard, forms, classes, name_stripes, dialogue_tiles = prepare_name_assets(source, FONT, encode_tiles)
     (scratch / "keyboard_tiles.bin").write_bytes(keyboard)
     (scratch / "name_screen.bin").write_bytes(name_stripes)
@@ -271,7 +282,7 @@ def assemble(source, messages, asar, scratch):
     (scratch / "dungeon_map_tiles.bin").write_bytes(map_tiles)
     (scratch / "dungeon_level.bin").write_bytes(map_level)
     (scratch / "dungeon_map_floors.bin").write_bytes(map_floors)
-    (scratch / "counter_tiles.bin").write_bytes(counter_tiles(PIXEL_FONT, encode_tiles))
+    (scratch / "counter_tiles.bin").write_bytes(counter_tiles(encode_tiles))
     (scratch / "credits_scenes.bin").write_bytes(scene_stripes(FONT, encode_tiles))
     credits_first, credits_last = roll_stripes(FONT, encode_tiles)
     (scratch / "credits_roll_first.bin").write_bytes(credits_first)

@@ -93,10 +93,30 @@ def boot_logo(target, font_path):
     return b"".join(tiles_4bpp(image))
 
 
-def counter_tiles(font_path, encode_tiles):
+# Pixel digits drawn for a 7-pixel height. Each glyph has a dedicated
+# silhouette and keeps one pixel to the right for the HUD's dark shadow.
+HUD_DIGITS = (
+    (".....", ".....", ".###.", "##.##", "##.##", ".###.", "....."),  # ۰
+    (".##..", "..##.", "..##.", "..##.", "..##.", "..##.", "..##."),  # ۱
+    ("#..#.", "#..#.", "####.", "##...", "##...", "##...", ".#..."),  # ۲
+    ("#.#.#", "#.#.#", "#####", "##...", "##...", "##...", ".#..."),  # ۳
+    ("#..##", "#.#..", "####.", "###..", "##...", "##...", ".#..."),  # ۴
+    ("..#..", ".###.", ".#.#.", "#...#", "#.#.#", ".#.#.", "....."),  # ۵
+    (".###.", "##...", "###..", "..###", "..##.", ".##..", "##..."),  # ۶
+    ("##..##", "##..##", ".#..#.", ".####.", "..##..", "..##..", "..##.."),  # ۷
+    ("..##..", "..##..", ".####.", ".#..#.", "##..##", "##..##", "##..##"),  # ۸
+    (".###.", "##.##", "##.##", ".####", "...##", "...##", "...##"),  # ۹
+)
+
+
+def counter_tiles(encode_tiles):
     tiles = bytearray()
-    for digit in "۰۱۲۳۴۵۶۷۸۹":
-        image = caption_mask(digit, 10, (8, 8), font_path)
+    for rows in HUD_DIGITS:
+        image = Image.new("L", (8, 8))
+        for y, row in enumerate(rows):
+            for x, pixel in enumerate(row):
+                if pixel == "#":
+                    image.putpixel((x + 1, y), 255)
         tiles.extend(encode_tiles(image, 100, hud_palette=True))
     return bytes(tiles)
 

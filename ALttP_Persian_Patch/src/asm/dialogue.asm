@@ -2,6 +2,10 @@ lorom
 
 !formsOut = $7F11E0
 !nameBytes = $7F11EC
+!dialogueGlass = $7F11EE
+!glassScratch = $7F11F0
+!glassEven = $00EE
+!glassOdd = $00BB
 
 ; Verified hook sites in the headerless USA 1.0 image.
 org $8EC4E2
@@ -13,6 +17,15 @@ org $8EC984
 org $8ECAB8
     jml DrawMessage
     nop
+
+org $8ED1F9
+    jml InitializeDialogueGlass
+org $8ED03C
+    jml ScrollDialogueGlass
+org $8ED387
+    dw $39FE             ; The last interior frame column uses the extra tile.
+org $808D03
+    dw $07F0             ; Upload one tile beyond the 126 text tiles.
 
 org $A08000
 
@@ -116,9 +129,16 @@ DrawMessage:
     sta.w $0724          ; Next column starts just to the left of this offset.
     ldx $06
     ldy.w #$02A0
-    lda.w #0
+    stz $08
+    lda.l !dialogueGlass
+    and.w #1
+    beq .clear
+    lda.w #!glassEven^!glassOdd
+    sta $08
+    lda.w #!glassEven
 .clear:
     sta.l $7F0000,x
+    eor $08
     inx
     inx
     dey
@@ -266,6 +286,9 @@ CopyColumn:
     jmp CopyTile
 
 CopyTile:
+    lda.l !dialogueGlass
+    and.w #1
+    bne .glass
     lda.w #8
     sta $08
 .loop:
@@ -278,6 +301,107 @@ CopyTile:
     dec $08
     bne .loop
     rts
+
+.glass:
+    lda.w #4
+    sta $08
+.pair:
+    lda [$00],y
+    sta.l !glassScratch               ; Hold glyph bits while masking the tint.
+    xba
+    eor.w #$00FF
+    and.w #!glassEven
+    ora.l !glassScratch
+    sta.l $7F0000,x
+    inx
+    inx
+    iny
+    iny
+    lda [$00],y
+    sta.l !glassScratch
+    xba
+    eor.w #$00FF
+    and.w #!glassOdd
+    ora.l !glassScratch
+    sta.l $7F0000,x
+    inx
+    inx
+    iny
+    iny
+    dec $08
+    bne .pair
+    rts
+
+; Use the dialogue's existing BG3 palette and priority. A sparse pattern
+; of clear pixels shows the scene through the tint without changing the
+; scene's PPU color math or the lantern's window registers.
+InitializeDialogueGlass:
+    phb
+    lda.b #$7F
+    pha
+    plb
+    lda.b #0
+    sta.l !dialogueGlass
+    lda.l $000010
+    cmp.b #$0E           ; Gameplay messaging, including the save prompt.
+    bne .clear
+    lda.l $001CD4
+    cmp.b #2             ; Leave intentionally unframed text unframed.
+    bcs .clear
+    lda.b #1
+    sta.l !dialogueGlass
+    rep #$30
+    ldx.w #$07EC
+.fill:
+    lda.w #!glassEven
+    sta.w $0000,x
+    lda.w #!glassOdd
+    sta.w $0002,x
+    dex
+    dex
+    dex
+    dex
+    bpl .fill
+    jml $8ED223
+.clear:
+    rep #$30
+    stz.w $07E0
+    stz.w $07E2
+    stz.w $07E4
+    stz.w $07E6
+    stz.w $07E8
+    stz.w $07EA
+    stz.w $07EC
+    stz.w $07EE
+    jml $8ED200         ; Native zero fill and message bookkeeping.
+
+ScrollDialogueGlass:
+    lda.l !dialogueGlass
+    and.w #1
+    bne .tint
+    lda.w #0
+    bra .start
+.tint:
+    lda.l $001CDF
+    and.w #1
+    beq .even
+    lda.w #!glassOdd
+    bra .start
+.even:
+    lda.w #!glassEven
+.start:
+    ldx.w #$07DE
+.row:
+    sta.w $0000,x
+    pha
+    txa
+    sec
+    sbc.w #16
+    tax
+    pla
+    cpx.w #$068E
+    bne .row
+    jml $8ED07B
 
 LineOffsets:
     dw $0000,$02A0,$0540

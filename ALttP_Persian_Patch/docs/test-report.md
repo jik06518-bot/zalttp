@@ -76,3 +76,17 @@ copyright strip. Its derived font separates Persian dots and the extra
 stroke of gaf. The dialogue build fits every translated line at 11–15
 pixels. Snes9x checks the name «گپ ژ» through the actual input path, including
 its two tilemap rows, and still exercises lam–alef, legacy saves and copy/delete.
+
+## Dialogue and interface update
+
+The framed dialogue draws a navy tint behind the white lettering with a
+pixel pattern that leaves parts of the underlying scene visible. The stock
+color math remains active for lighting. One body font size is used for the
+whole dialogue script. Dense lines can render slightly narrower inside the original 168-pixel
+text area.
+
+Pause-panel headings occupy two tile rows. Hand-drawn digit silhouettes
+use the native counts for rupees, bombs, arrows and keys. The graphics
+fixture checks those counts and the map and boomerang messages in lit and
+dark indoor scenes. The original overworld and dungeon palette tables use
+a restrained color grade. The build remains 4 MiB LoROM.
