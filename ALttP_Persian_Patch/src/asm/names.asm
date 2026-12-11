@@ -4,16 +4,20 @@
 !blankName = $00A9
 !firstPersian = $0100
 !lastPersian = $0120
-!nameTile = $1960       ; BG3 tile $160 with the stock name palette.
+!nameTile = $1A00       ; BG3 name top at $200, bottom 128 tiles later.
 
 org $8CCE06
     jsl UploadFileMenuTiles
 org $80E552
-    jml UploadNameTiles
-org $8CDB21
-    jml NameButtonInput
-org $8CDA13
-    db $77,$6F,$67,$5F,$57,$4F
+    jml UploadKeyboardTiles
+org $80937F
+    db NameScreenStripes&$FF
+org $809388
+    db (NameScreenStripes>>8)&$FF
+org $809391
+    db NameScreenStripes>>16
+org $8CDA4D
+    jml NavigatePersianKeyboard
 org $8EC5B3
     jml LoadNativeName
     nop
@@ -28,61 +32,132 @@ org $8CD643
     nop
 
 org $A0A000
-UploadNameTiles:
+UploadKeyboardTiles:
     rep #$30
-    lda.w #$7B00
-    sta.w $2116
-    ldx.w #0
-.copy:
-    lda.l NameTiles,x
-    sta.w $2118
-    inx
-    inx
-    cpx.w #NameTilesEnd-NameTiles
-    bne .copy
+    lda.w #KeyboardTiles
+    ldx.w #$7B00
+    ldy.w #$0A00
+    jsr UploadFileGraphics
     sep #$30
     plb
     rtl
 
 UploadFileMenuTiles:
-    ; The stock picker erased $0000–$1FFF just before this forced-blank
-    ; call. BG3 tile $200 aliases $0000, an unused map in the file screens.
     php
     rep #$30
-    lda.w #$0080
-    sta.w $2115
-    stz.w $2116
-    ldx.w #0
-.copy:
-    lda.l FileLabelTiles,x
-    sta.w $2118
-    inx
-    inx
-    cpx.w #FileLabelTilesEnd-FileLabelTiles
-    bne .copy
-    ; The six native file-number tiles retain their original indices,
-    ; including all copy/erase paths that write a slot number dynamically.
-    lda.w #$7738
-    sta.w $2116
-    ldx.w #0
-.digits_upper:
-    lda.l FileDigitTiles,x
-    sta.w $2118
-    inx
-    inx
-    cpx.w #48
-    bne .digits_upper
-    lda.w #$77B8
-    sta.w $2116
-.digits_lower:
-    lda.l FileDigitTiles,x
-    sta.w $2118
-    inx
-    inx
-    cpx.w #96
-    bne .digits_lower
+    lda.w #NameTiles
+    ldx.w #$0000        ; BG3 tile $200 wraps to $0000 in the file screens.
+    ldy.w #NameTilesEnd-NameTiles
+    jsr UploadFileGraphics
+    lda.w #FileLabelTiles
+    ldx.w #$0800        ; BG3 tile $300.
+    ldy.w #FileLabelTilesEnd-FileLabelTiles
+    jsr UploadFileGraphics
+    lda.w #KeyboardTiles+$0A00
+    ldx.w #$0E00        ; Remaining keyboard tiles at $3C0.
+    ldy.w #KeyboardTilesEnd-KeyboardTiles-$0A00
+    jsr UploadFileGraphics
+    lda.w #FileDigitTiles
+    ldx.w #$7738
+    ldy.w #48
+    jsr UploadFileGraphics
+    lda.w #FileDigitTiles+48
+    ldx.w #$77B8
+    ldy.w #48
+    jsr UploadFileGraphics
     plp
     jml $1BEF96          ; Stock file-picker palette upload.
+
+; A = ROM address, X = VRAM address, Y = length. Force blank is active.
+UploadFileGraphics:
+    phb
+    phk
+    plb
+    sta.w $4302
+    stx.w $2116
+    sty.w $4305
+    lda.w #$1801
+    sta.w $4300
+    sep #$20
+    lda.b #$80
+    sta.w $2115
+    lda.b #$C0
+    sta.w $4304
+    lda.b #1
+    sta.w $420B
+    rep #$20
+    plb
+    rts
+
+NavigatePersianKeyboard:
+    stz.w $0630           ; Disable horizontal carousel movement.
+    stz.w $0631
+    lda $F4
+    and.b #$0F
+    bne .direction
+    lda $F0               ; Held buttons repeat after a short delay.
+    and.b #$0F
+    bne .held
+    stz.w $0B13
+    bra .draw
+.held:
+    inc.w $0B13
+    ldx.w $0B13
+    cpx.b #19
+    bcc .draw
+    dex
+    cpx.b #24
+    bcc .draw
+    ldx.b #18
+    stx.w $0B13
+.direction:
+    lsr
+    bcs .right
+    lsr
+    bcs .left
+    lsr
+    bcs .down
+    dec.w $0B15
+    bra .vertical
+.down:
+    inc.w $0B15
+.vertical:
+    lda.w $0B15
+    and.b #3
+    sta.w $0B15
+    bra .sound
+.right:
+    inc.w $0B10
+    bra .horizontal
+.left:
+    dec.w $0B10
+.horizontal:
+    lda.w $0B10
+    and.b #31
+    sta.w $0B10
+.sound:
+    lda.b #$20
+    sta.w $012E
+.draw:
+    lda.w $0B10
+    and.b #7
+    tax
+    lda.l KeyboardCursorX,x
+    sta.w $0800
+    ldx.w $0B15
+    lda.l KeyboardCursorY,x
+    sta.w $0801
+    lda.b #$29
+    sta.w $0802
+    lda.b #$0C
+    sta.w $0803
+    stz.w $0A20
+    jml NameButtonInput
+
+KeyboardCursorX:
+    db 197,29,53,77,101,125,149,173
+KeyboardCursorY:
+    db 123,147,171,195
 
 NameButtonInput:
     lda $F4
@@ -167,17 +242,21 @@ NameButtonInput:
     rep #$20
     ldx.w $0200
     jsr ShapeName
-    lda.w #$8461          ; Stripe address $6184, big endian.
+    lda.w #$8461          ; Upper and lower halves at $6184/$61A4.
     sta.w $1002
-    lda.w #$1700          ; 12 horizontal tiles.
+    lda.w #$1700          ; 12 horizontal tiles per stripe.
     sta.w $1004
+    sta.w $1020
+    lda.w #$A461
+    sta.w $101E
     lda.w #$18A9
     ldx.w #0
 .clear:
     sta.w $1006,x
+    sta.w $1022,x
     inx
     inx
-    cpx.w #12
+    cpx.w #24
     bne .clear
     ldx.w #0
     ldy.w #22
@@ -186,6 +265,9 @@ NameButtonInput:
     clc
     adc.w #!nameTile
     sta.w $1006,y
+    clc
+    adc.w #$0080
+    sta.w $1022,y
     dey
     dey
     inx
@@ -193,7 +275,7 @@ NameButtonInput:
     cpx.w #12
     bne .preview
     lda.w #$FFFF
-    sta.w $101E
+    sta.w $103A
     sep #$20
     lda.b #1
     sta $14
@@ -295,7 +377,9 @@ DrawNameStripe:
     clc
     adc $0C
     tay
-    lda.w #$18A9
+    lda.l !formsOut,x
+    clc
+    adc.w #!nameTile+$0080
     sta.w $1002,y
     pla
     tay
@@ -553,15 +637,23 @@ NameClasses:
     incbin "name_classes.bin"
 NameForms:
     incbin "name_forms.bin"
+assert pc() <= $A0C000
+org $A0C000
+NameDialogueTiles:
+    incbin "name_dialogue_tiles.bin"
+
+org $C08000
 NameTiles:
     incbin "name_tiles.bin"
 NameTilesEnd:
+KeyboardTiles:
+    incbin "keyboard_tiles.bin"
+KeyboardTilesEnd:
 FileLabelTiles:
     incbin "file_tiles.bin"
 FileLabelTilesEnd:
 FileDigitTiles:
     incbin "file_digits.bin"
-
-org $A0C000
-NameDialogueTiles:
-    incbin "name_dialogue_tiles.bin"
+NameScreenStripes:
+    incbin "name_screen.bin"
+assert pc() < $C10000

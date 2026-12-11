@@ -67,3 +67,12 @@ and display their counts. Floating IPS reproduced the built image byte for byte.
 
 Hardware, a complete playthrough, every choice branch and every rare HUD state
 still need individual verification.
+
+## Readability update
+
+The 4 MiB build adds a fixed Persian keyboard with 16-pixel-tall cells,
+a separate control legend, two-row contextual names and a 16-pixel-tall
+copyright strip. Its derived font separates Persian dots and the extra
+stroke of gaf. The dialogue build fits every translated line at 11–15
+pixels. Snes9x checks the name «گپ ژ» through the actual input path, including
+its two tilemap rows, and still exercises lam–alef, legacy saves and copy/delete.

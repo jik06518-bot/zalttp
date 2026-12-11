@@ -44,7 +44,7 @@ def paint_caption(image, text, size, box, font_path, color, outline=0):
     image.paste(color, (x, y), mask)
 
 
-def title_letters(target, font_path, pixel_font):
+def title_letters(target, font_path):
     """Reuse the title BG1 stripe footprint, with new 4bpp lettering."""
     image = Image.new("P", (256, 224))
     paint_caption(image, "افسانهٔ زلدا", 41, (80, 78, 128, 42), font_path, 12, 10)
@@ -67,16 +67,19 @@ def title_letters(target, font_path, pixel_font):
     if offset != end or len(atlas) > 128:
         raise ValueError("Unexpected title stripe or tile capacity")
 
-    # The original subtitle and logo are on BG1. The copyright is a
-    # separate horizontal strip of 13 OBJ tiles with a different palette.
-    copyright_image = Image.new("P", (104, 8))
-    paint_caption(copyright_image, "© ۱۹۹۱، ۱۹۹۲ نینتندو", 10, (0, 0, 104, 8), pixel_font, 9)
+    # Eight 16×16 sprites provide a 128×16 line inside the bottom black bar.
+    copyright_image = Image.new("P", (128, 16))
+    paint_caption(copyright_image, "© ۱۹۹۱، ۱۹۹۲  نینتندو", 16, (0, 0, 128, 16), font_path, 9)
     copyright_tiles = b"".join(tiles_4bpp(copyright_image))
-    sprite = pc(0x8CC868)  # 13 eight-byte copyright OAM descriptors.
+    sprite = pc(0x8CC868)
     for i in range(13):
-        if target[sprite + i * 8] != i * 8 or target[sprite + i * 8 + 6] != 0:
+        start = sprite + i * 8
+        if target[start] != i * 8 or target[start + 6] != 0:
             raise ValueError("Unexpected copyright sprite descriptor")
-        target[sprite + i * 8 + 4] = 0x40 + i
+        if i < 8:
+            struct.pack_into("<hhBBH", target, start, 16*i-12, -3, 0x40+2*i, 0x0A, 0x0200)
+        else:
+            struct.pack_into("<h", target, start + 2, 48)
     return b"".join(atlas), copyright_tiles
 
 

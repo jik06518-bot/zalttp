@@ -3,7 +3,7 @@ import struct
 
 from PIL import Image, ImageDraw, ImageFont
 
-FILE_TILE_BASE = 0x200
+FILE_TILE_BASE = 0x300
 PAUSE_TILE_BASE = 0x180
 
 
@@ -23,7 +23,7 @@ class Atlas:
         self.tiles = {}
         self.opaque = opaque
 
-    def raster(self, text, cols, rows, font_size=11):
+    def raster(self, text, cols, rows, font_size=11, inset=0):
         image = Image.new("L", (cols * 8, rows * 8))
         font = ImageFont.truetype(str(self.font_path), font_size)
         draw = ImageDraw.Draw(image)
@@ -34,21 +34,21 @@ class Atlas:
             left, top, right, bottom = draw.textbbox((0, 0), text, **params)
             height = bottom - top
             width = right - left
-            if width > image.width or height > image.height:
+            if width > image.width - 2 * inset or height > image.height:
                 if font_size <= 6:
                     raise ValueError(f"Menu label does not fit: {text!r}")
-                return self.raster(text, cols, rows, font_size - 1)
+                return self.raster(text, cols, rows, font_size - 1, inset)
             # Put ascenders, descenders and dots inside the label's tile bounds.
-            draw.text((image.width - right, (image.height - height) // 2 - top), text, 255, **params)
-        tiles = self.encode_tiles(image, 92)
+            draw.text((image.width - inset - right, (image.height - height) // 2 - top), text, 255, **params)
+        tiles = self.encode_tiles(image, 99, shadow=False)
         if self.opaque:
             # Match the inventory's native tiles: color 2 for lettering
             # and opaque color 3 for the black interior of each panel.
             return bytes(component for ink in tiles[1::2] for component in (ink ^ 0xFF, 0xFF))
         return tiles
 
-    def line(self, text, cols, rows, palette, font_size=11, blank=None):
-        tiles = self.raster(text, cols, rows, font_size)
+    def line(self, text, cols, rows, palette, font_size=13, blank=None, inset=0):
+        tiles = self.raster(text, cols, rows, font_size, inset)
         out = []
         empty_tile = bytes([0xFF if self.opaque else 0]) * 16
         for offset in range(0, len(tiles), 16):
@@ -96,7 +96,7 @@ def patch_file_labels(target, font_path, encode_tiles):
             target[start + 4:start + 4 + 2 * width] = pack_words(values[row * width:(row + 1) * width])
     digits = [atlas.raster(f"{digit}.", 1, 2, 9) for digit in "۱۲۳"]
     digit_tiles = b"".join(tile[row:row + 16] for row in (0, 16) for tile in digits)
-    return atlas.bytes(0x100), digit_tiles
+    return atlas.bytes(0xC0), digit_tiles
 
 
 # Entry order is the stock item/variant indexing. Item art and numbers are
@@ -120,21 +120,22 @@ PAUSE_TABLES = [
 def patch_pause_labels(target, font_path, encode_tiles):
     atlas = Atlas(PAUSE_TILE_BASE, font_path, encode_tiles, opaque=True)
 
-    def label(text, cols, rows, palette=0x2400, font_size=11):
-        return atlas.line(text, cols, rows, palette, font_size, blank=palette | 0xF5)
+    def label(text, cols, rows, palette=0x2400, font_size=13, inset=0):
+        return atlas.line(text, cols, rows, palette, font_size, blank=palette | 0xF5, inset=inset)
 
     item_images = {}
     for address, cols, rows, text in PAUSE_TABLES:
         if 0x8DF1C9 <= address < 0x8DF600:
             values = []
             for phrase in text:
-                art = atlas.raster(phrase, cols, rows)
+                art = atlas.raster(phrase, cols, rows, font_size=13)
                 index = item_images.setdefault(art, len(item_images))
                 # The NMI replaces this marker before the tilemap DMA.
                 values.extend([0x2700 | index, *range(0x25F1, 0x2600)])
         else:
             palette = 0x2C00 if address == 0x8DF931 else 0x2400
-            values = [value for phrase in text for value in label(phrase, cols, rows, palette)]
+            values = [value for phrase in text
+                      for value in label(phrase, cols, rows, palette, inset=2 if cols == 5 else 0)]
         start = pc(address)
         target[start:start + len(values) * 2] = pack_words(values)
 
@@ -146,7 +147,7 @@ def patch_pause_labels(target, font_path, encode_tiles):
                                   "کشیدن", "دویدن", "شنا", None)):
         if title:
             start = pc(0x8DF959) + entry * 20
-            target[start:start + 20] = pack_words(label(title, 5, 2, 0x2C00))
+            target[start:start + 20] = pack_words(label(title, 5, 2, 0x2C00, inset=2))
 
     items = label("ابزار", 4, 1)
     actions = label("کنش‌ها", 4, 1)

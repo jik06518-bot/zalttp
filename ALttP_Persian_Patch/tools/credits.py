@@ -70,7 +70,7 @@ def tile_words(first, count):
 
 def spans(mask, encode_tiles):
     width = mask.width // 8
-    tiles = encode_tiles(mask, 100)
+    tiles = encode_tiles(mask, 100, shadow=False)
     for y in range(mask.height // 8):
         data = tiles[y * width * 16:(y + 1) * width * 16]
         visible = [x for x in range(width) if any(data[x * 16:(x + 1) * 16])]

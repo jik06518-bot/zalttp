@@ -229,7 +229,7 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         assert (ram[0x10], ram[0x11]) == (1, 5), "File creation did not return"
         file_vram = core.retro_get_memory_data(3)
         file_heading = struct.unpack("<14H", C.string_at(file_vram + 0x6065 * 2, 28))
-        assert any(0x200 <= (tile & 0x3FF) < 0x300 for tile in file_heading)
+        assert any(0x300 <= (tile & 0x3FF) < 0x400 for tile in file_heading)
         snapshot("name-file-select")
         clean_slot = C.string_at(sram, 0x500)
         tap(8, 360)
@@ -345,6 +345,19 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         for _ in range(7):
             tap(0)
         assert C.string_at(sram + 0x8D9, 12) == b"\xA9\x00" * 6
+
+        # Large keyboard glyphs must stay distinct in both the picker and a name.
+        choose_key(3, 31)  # Gaf
+        choose_key(0, 30)  # Peh
+        tap(9)            # Space
+        choose_key(1, 27)  # Zheh
+        assert C.string_at(sram + 0x8D9, 10) == bytes.fromhex("1901020120010d01a900")
+        top = vram_word(0x618F)
+        bottom = vram_word(0x61AF)
+        assert 0x1A00 < top < 0x1A80 and bottom == top+0x80
+        snapshot("name-gaf-and-dots")
+        for _ in range(4):
+            tap(0)
 
         choose_key(3, 30)  # Lam
         choose_key(0, 0)   # Alef

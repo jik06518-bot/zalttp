@@ -16,13 +16,13 @@ from PIL import Image, ImageDraw, ImageFont, features
 
 from tools import patch
 from tools.script import MESSAGE_COUNT, iter_messages
-from tools.persian_names import prepare_name_assets, STRIPES_START, NAME_TOKEN
+from tools.persian_names import prepare_name_assets, NAME_TOKEN
 from tools.menus import patch_file_labels, patch_pause_labels
 from tools.credits import credit_warmup, end_art, roll_stripes, scene_stripes
-from tools.screens import boot_logo, counter_tiles, dungeon_map_letters, title_letters
+from tools.screens import boot_logo, caption_mask, counter_tiles, dungeon_map_letters, title_letters
 
 ROOT = Path(__file__).resolve().parent
-FONT = ROOT / "assets/font/Vazirmatn-Medium.ttf"
+FONT = ROOT / "assets/font/PersianScreen-Regular.ttf"
 PIXEL_FONT = ROOT / "assets/font/Unixel-Regular.ttf"
 SHA1 = "6d4f10a8b10e10dbe624cb23cf03b88bb8252973"
 WIDTH, HEIGHT = 168, 16
@@ -121,24 +121,24 @@ def rasterize_line(line, font, gutter=0):
     if cursor:
         x = 16 if gutter == 32 else 0
         draw.line(((x, 5), (x + 4, 8), (x, 11)), fill=255)
-    return encode_tiles(image, 100), name_start, numbers
+    return encode_tiles(image, 99, shadow=False), name_start, numbers
 
 
-def encode_tiles(image, threshold, hud_palette=False):
+def encode_tiles(image, threshold, hud_palette=False, shadow=True):
     pixels = image.load()
     width, height = image.size
     tiles = bytearray()
     for tile_y in range(0, height, 8):
         for tile_x in range(0, width, 8):
             for y in range(tile_y, tile_y + 8):
-                ink = shadow = 0
+                ink = shade = 0
                 for x in range(tile_x, tile_x + 8):
                     mask = 128 >> (x - tile_x)
                     if pixels[x, y] >= threshold:
                         ink |= mask
-                    elif x and y and pixels[x - 1, y - 1] >= threshold:
-                        shadow |= mask
-                tiles.extend((shadow, ink | shadow if hud_palette else ink))
+                    elif shadow and x and y and pixels[x - 1, y - 1] >= threshold:
+                        shade |= mask
+                tiles.extend((shade, ink | shade if hud_palette else ink))
     return bytes(tiles)
 
 
@@ -175,13 +175,13 @@ def encode_message(tokens, font):
         can_draw = False
         stream.append(len(lines))
         line = "".join(pending)
-        for size in (12, 11, 10, 9):
+        for size in (15, 14, 13, 12, 11):
             try:
-                face = font if size == 12 else ImageFont.truetype(str(FONT), size)
+                face = font if size == font.size else ImageFont.truetype(str(FONT), size)
                 lines.append(compact_line(*rasterize_line(line, face, gutter)))
                 break
             except ValueError:
-                if size == 9:
+                if size == 11:
                     raise
         pending.clear()
 
@@ -221,9 +221,9 @@ def verify_message_controls(source, messages):
 def assemble(source, messages, asar, scratch):
     if not features.check_feature("raqm"):
         raise ValueError("Pillow must be built with libraqm for Arabic shaping and Unicode BiDi")
-    font = ImageFont.truetype(str(FONT), 12)
+    font = ImageFont.truetype(str(FONT), 15)
     # Reserve $A0 for code and pointers. Store each message record inside one bank.
-    target = bytearray(source.ljust(0x200000, b"\0"))
+    target = bytearray(source.ljust(0x400000, b"\0"))
     pointers = bytearray(MESSAGE_COUNT * 4)
     slot, used = 0x21, 0
     for index, tokens in sorted(messages.items()):
@@ -233,7 +233,9 @@ def assemble(source, messages, asar, scratch):
             raise ValueError(f"Message {index} exceeds its bank")
         if used + size > BANK_SIZE:
             slot, used = slot + 1, 0
-        if slot >= 0x3E:  # Banks $BE–$BF hold screen graphics and credits.
+        if slot == 0x3E:  # Banks $BE–$C0 hold screens, credits and file graphics.
+            slot, used = 0x41, 0
+        if slot >= 0x7E:
             raise ValueError("Translation data exceeds the expanded ROM")
         address = 0x8000 + used
         blob = message_record(stream, lines, address)
@@ -242,13 +244,14 @@ def assemble(source, messages, asar, scratch):
         target[offset:offset + len(blob)] = blob
         used += len(blob)
 
-    target[0x7FD7] = 0x0B  # 2 MiB
-    name_tiles, name_forms, name_classes, name_stripes, dialogue_tiles = prepare_name_assets(source, FONT, encode_tiles)
-    target[STRIPES_START:STRIPES_START + len(name_stripes)] = name_stripes
+    target[0x7FD7] = 0x0C  # 4 MiB
+    name_tiles, keyboard, forms, classes, name_stripes, dialogue_tiles = prepare_name_assets(source, FONT, encode_tiles)
+    (scratch / "keyboard_tiles.bin").write_bytes(keyboard)
+    (scratch / "name_screen.bin").write_bytes(name_stripes)
     (scratch / "name_tiles.bin").write_bytes(name_tiles)
     (scratch / "name_dialogue_tiles.bin").write_bytes(dialogue_tiles)
-    (scratch / "name_forms.bin").write_bytes(name_forms)
-    (scratch / "name_classes.bin").write_bytes(name_classes)
+    (scratch / "name_forms.bin").write_bytes(forms)
+    (scratch / "name_classes.bin").write_bytes(classes)
     file_tiles, file_digits = patch_file_labels(target, FONT, encode_tiles)
     (scratch / "file_tiles.bin").write_bytes(file_tiles)
     (scratch / "file_digits.bin").write_bytes(file_digits)
@@ -258,22 +261,19 @@ def assemble(source, messages, asar, scratch):
     (scratch / "pause_items.bin").write_bytes(pause_items)
     path = scratch / "target.sfc"
     (scratch / "table.bin").write_bytes(pointers)
-    hud = Image.new("L", (16, 8))
-    font_hud = ImageFont.truetype(str(FONT), 8)
-    ImageDraw.Draw(hud).text((7, 5), "جان", 255, font=font_hud,
-                            anchor="ms", direction="rtl", language="fa")
-    (scratch / "hud.bin").write_bytes(encode_tiles(hud, 100, hud_palette=True))
-    title, copyright_art = title_letters(target, FONT, PIXEL_FONT)
+    hud = caption_mask("جان", 11, (16, 8), FONT)
+    (scratch / "hud.bin").write_bytes(encode_tiles(hud, 100, hud_palette=True, shadow=False))
+    title, copyright_art = title_letters(target, FONT)
     (scratch / "boot_logo.bin").write_bytes(boot_logo(target, FONT))
     (scratch / "title_tiles.bin").write_bytes(title)
     (scratch / "copyright_tiles.bin").write_bytes(copyright_art)
-    map_tiles, map_level, map_floors = dungeon_map_letters(target, PIXEL_FONT, encode_tiles)
+    map_tiles, map_level, map_floors = dungeon_map_letters(target, FONT, encode_tiles)
     (scratch / "dungeon_map_tiles.bin").write_bytes(map_tiles)
     (scratch / "dungeon_level.bin").write_bytes(map_level)
     (scratch / "dungeon_map_floors.bin").write_bytes(map_floors)
     (scratch / "counter_tiles.bin").write_bytes(counter_tiles(PIXEL_FONT, encode_tiles))
-    (scratch / "credits_scenes.bin").write_bytes(scene_stripes(PIXEL_FONT, encode_tiles))
-    credits_first, credits_last = roll_stripes(PIXEL_FONT, encode_tiles)
+    (scratch / "credits_scenes.bin").write_bytes(scene_stripes(FONT, encode_tiles))
+    credits_first, credits_last = roll_stripes(FONT, encode_tiles)
     (scratch / "credits_roll_first.bin").write_bytes(credits_first)
     (scratch / "credits_roll_last.bin").write_bytes(credits_last)
     (scratch / "credits_warmup.bin").write_bytes(credit_warmup(credits_first, PIXEL_FONT, encode_tiles))
