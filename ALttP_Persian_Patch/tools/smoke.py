@@ -124,8 +124,10 @@ def run_smoke(core_path, rom_path, output, graphics=False):
             ram[0x10], ram[0x11], ram[0x10C], ram[0x1CD8] = 14, 2, 7, 0
             struct.pack_into("<H", ram, 0x1CF0, message)
             advance(140)
-            assert bool(ram[0x111EE]) == (not dark)
-            assert vram_word(0x7FF0) == (0 if dark else 0x00FF)
+            border = word(0x1CD2)
+            assert vram_word(border) == 0x28F3, "Dialogue frame was removed"
+            assert vram_word(border + 32 + 22) == 0x387F
+            assert word(0xC534) == 0x7FFF, "Dialogue white was changed"
             for row in range(3):
                 verify_rendered_line(message, row, row)
             data, width, height, pitch = image
@@ -183,6 +185,45 @@ def run_smoke(core_path, rom_path, output, graphics=False):
             snapshot(name)
             assert core.retro_unserialize(state, len(state))
 
+    def verify_bunny_palette():
+        state = save_state()
+        ram[0x10], ram[0x11], ram[0x10C] = 14, 3, 7
+        ram[0x200], ram[0x20D], ram[0x40C] = 0, 0, 4
+        ram[0xA0], ram[0xA1] = 0xC8, 0
+        ram[0xF35B], ram[0x56] = 1, 1   # Blue tunic equipped, bunny active.
+        advance(120)
+        start = 0xDD308 + 3 * 30
+        assert bytes(ram[0xC6E2:0xC700]) == rom[start:start + 30], "Map used tunic colors for bunny"
+        assert core.retro_unserialize(state, len(state))
+
+    def verify_early_start():
+        for _ in range(1100):
+            advance(1)
+            if ram[0x10] == 0 and ram[0x11] == 4:
+                break
+        else:
+            raise AssertionError("Title never reached its early animation")
+        tap(3, 100)
+        assert (ram[0x10], ram[0x11]) == (1, 5), "Start did not skip the title animation"
+
+    def verify_shoulder_items():
+        state = save_state()
+        advance(48)    # Let the introductory NPC release the input lock.
+        ram[0xF340:0xF354] = bytes(20)
+        ram[0x202], ram[0x303] = 0, 0
+        tap(10)
+        assert ram[0x202] == 0, "L equipped a nonexistent item"
+        ram[0xF340], ram[0xF34A] = 1, 1   # Bow, lamp.
+        for button, expected in ((10, (11, 9)), (11, (1, 3)), (11, (11, 9)), (10, (1, 3))):
+            tap(button)
+            assert (ram[0x202], ram[0x303]) == expected, "L/R did not equip the displayed item"
+        assert core.retro_unserialize(state, len(state))
+
+    def verify_bird_graphics_suppressed():
+        struct.pack_into("<H", ram, 0xAF4, 0x40)
+        advance(2)
+        assert word(0xAF4) == 0, "Bird graphics can leak into the menu"
+
     def verify_ending():
         for frame in range(1160):
             advance(1)
@@ -230,11 +271,7 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         offset = 0x10000 + row * 0x2A0
         actual = bytes(ram[offset:offset + 0x2A0])
         expected = expected_line(message, line_number)
-        if ram[0x111EE]:
-            assert actual[1::2] == expected[1::2], f"Incorrect text ink for dialogue {message}"
-            assert all(bg | ink == 0xFF for bg, ink in zip(actual[::2], actual[1::2])), "Tint has clear pixels"
-        elif actual != expected:
-            raise AssertionError(f"Incorrect SNES tile graphics for dialogue {message}")
+        assert actual == expected, f"Incorrect text ink for dialogue {message}"
 
 
     core.retro_init()
@@ -320,8 +357,6 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         assert [word(0x111E0 + 2 * digit) for digit in range(3)] == [5, 2, 7], "Initial beh, final alef or isolated peh did not reach dialogue"
         assert not any(word(0x111E0 + 2 * digit) for digit in range(3, 6)), "Trailing name cells were not empty"
         assert any(ram[0x10000 + 656:0x10000 + 672]), "Name pixels missing from the first line"
-        assert ram[0x111EE], "Bordered gameplay dialogue did not enable the tint"
-        assert vram_word(0x7FF0) == 0x00FF, "Box margin used an empty tile"
         snapshot("name-in-dialogue")
         tap(0, 85)
         for _ in range(20):
@@ -337,8 +372,10 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         snapshot("gameplay")
         if graphics:
             verify_room_ui()
+            verify_shoulder_items()
             verify_rare_ui()
             verify_map()
+            verify_bunny_palette()
         # Walk from the bed to the doorway before trying Select. The
         # original game disables the save menu indoors at this point.
         advance(106, 5)  # Get off the bed and clear the table.
@@ -352,6 +389,7 @@ def run_smoke(core_path, rom_path, output, graphics=False):
             advance(1, 5)  # Down
         assert ram[0x10] == 9, (word(0x20), word(0x22))
         if graphics:
+            verify_shoulder_items()
             time_fixture = save_state()
             ram[0x4B4], ram[0x4B5] = 37, 18
             advance(4)
@@ -364,6 +402,8 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         ram[0xF34A] = 1  # Lamp
         tap(3, 110)
         assert (ram[0x10], ram[0x11]) == (14, 1)
+        if graphics:
+            verify_bird_graphics_suppressed()
         first_item = ram[0x0202]
         first_tiles = C.string_at(pointer + 0x7F80 * 2, 256)
         assert first_item in (1, 11) and first_tiles in rom[0x1F8000:0x1FC000]
@@ -377,6 +417,8 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         assert (ram[0x10], ram[0x11]) == (9, 0), "Closing the pause menu did not resume"
         tap(2, 85)  # Select
         assert word(0x1CF0) == 390, (ram[0x10], ram[0x11], word(0x1CF0))
+        if graphics:
+            verify_bird_graphics_suppressed()
         verify_rendered_line(390, 0, 0)
         verify_rendered_line(390, 1, 1)
         snapshot("save-menu")
@@ -575,13 +617,17 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         core.retro_unload_game()
         if graphics:
             ram = boot()
+            verify_early_start()
+            core.retro_unload_game()
+            ram = boot()
             verify_ending()
             core.retro_unload_game()
     finally:
         core.retro_deinit()
     print("Snes9x passed: intro/RTL, names, file menus, pause, save/reload and dialogue controls.")
     if graphics:
-        print("Snes9x passed: dungeon headings, all 16 ending scenes, credits and final statistics.")
+        print("Snes9x passed: transparent dialogue, quick item switching, early Start, menu graphics,"
+              " dungeon map and bunny colors, ending scenes and credits.")
 
 
 if __name__ == "__main__":

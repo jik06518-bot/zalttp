@@ -2,11 +2,7 @@ lorom
 
 !formsOut = $7F11E0
 !nameBytes = $7F11EC
-!dialogueGlass = $7F11EE
 !columnInk = $7F11F0
-!glassMathTable = $7F11C0
-!glassSubTable = $7F11D0
-!glassColor = $00FF
 
 ; Verified hook sites in the headerless USA 1.0 image.
 org $8EC4E2
@@ -17,19 +13,6 @@ org $8EC984
     nop
 org $8ECAB8
     jml DrawMessage
-    nop
-
-org $8ED1F9
-    jml InitializeDialogueGlass
-org $8ED03C
-    jml ScrollDialogueGlass
-org $8ED387
-    dw $39FE             ; The last interior frame column uses the extra tile.
-org $808D03
-    dw $07F0             ; Upload one tile beyond the 126 text tiles.
-
-org $808220
-    jml InstallDialogueColorMath
     nop
 
 org $A08000
@@ -134,10 +117,7 @@ DrawMessage:
     sta.w $0724          ; Next column starts just to the left of this offset.
     ldx $06
     ldy.w #$02A0
-    lda.l !dialogueGlass
-    and.w #1
-    beq .clear
-    lda.w #!glassColor
+    lda.w #0
 .clear:
     sta.l $7F0000,x
     inx
@@ -300,24 +280,11 @@ CopyColumn:
     jmp CopyTile
 
 CopyTile:
-    lda.l !dialogueGlass
-    and.w #1
-    beq .mask
-    lda.w #!glassColor
-.mask:
-    sta $08
 .loop:
     lda [$00],y
-    pha
+    sta.l $7F0000,x
     ora.l !columnInk
     sta.l !columnInk
-    lda $01,s
-    xba
-    eor.w #$00FF
-    and $08
-    ora $01,s           ; Preserve both ink planes of the source tile.
-    sta.l $7F0000,x
-    pla
     inx
     inx
     iny
@@ -326,176 +293,6 @@ CopyTile:
     and.w #15
     bne .loop
     rts
-
-; The window is a solid BG3 color. The NMI blends it with the scene
-; on scanlines where the native PPU color math is available.
-InitializeDialogueGlass:
-    phb
-    lda.b #$7F
-    pha
-    plb
-    lda.b #0
-    sta.l !dialogueGlass
-    lda.l $001CD4
-    cmp.b #2            ; Native window type 2 intentionally has no border.
-    bcs .clear
-    jsr DialogueGlassAvailable
-    bcc .clear
-    lda.b #1
-    sta.l !dialogueGlass
-    rep #$30
-    ldx.w #$07EE
-    lda.w #!glassColor
-.fill:
-    sta.w $0000,x
-    dex
-    dex
-    bpl .fill
-    jml $8ED223
-.clear:
-    rep #$30
-    ldx.w #$07EE
-    lda.w #0
-    bra .fill
-
-ScrollDialogueGlass:
-    lda.l !dialogueGlass
-    and.w #1
-    beq .start
-    lda.w #!glassColor
-.start:
-    ldx.w #$07DE
-.row:
-    sta.w $0000,x
-    pha
-    txa
-    sec
-    sbc.w #16
-    tax
-    pla
-    cpx.w #$068E
-    bne .row
-    jml $8ED07B
-
-; Check the game's color math before filling the box and before applying
-; the effect. When native lighting uses the compositor, keep the game's
-; clear interior and preserve its palette and screen layers.
-DialogueGlassAvailable:
-    lda $10
-    cmp.b #$0E
-    bne .unavailable
-    lda $11
-    cmp.b #2
-    beq .message
-    cmp.b #$0B
-    bne .unavailable
-.message:
-    lda $9B
-    and.b #$30
-    bne .unavailable
-    lda $99
-    and.b #$F0
-    bne .unavailable
-    lda $9A
-    and.b #$3F
-    beq .available
-    lda $99
-    and.b #2
-    beq .fixed
-    lda $1D
-    and.b #$1F
-    bne .unavailable
-.fixed:
-    lda $9C
-    ora $9D
-    ora $9E
-    and.b #$1F
-    bne .unavailable
-.available:
-    lda $EA
-    ora $EB
-    bne .unavailable
-    lda.l $001CD3
-    cmp.b #$61
-    beq .top
-    cmp.b #$62
-    bne .unavailable
-    lda.b #88
-    sec
-    rts
-.top:
-    lda.b #16
-    sec
-    rts
-.unavailable:
-    clc
-    rts
-
-; Run after the stock PPU register flush. Two unused HDMA channels
-; temporarily put the gameplay layers on the subscreen and enable
-; half-add for BG3 in the band occupied by the dialogue interior.
-InstallDialogueColorMath:
-    lda.l !dialogueGlass
-    beq .stock
-    jsr DialogueGlassAvailable  ; A contains the scanlines before the panel, less 64.
-    bcc .stock
-    sta.l !glassMathTable+3
-    sta.l !glassSubTable+2
-    jmp ConfigureDialogueHdma
-.stock:
-    lda $9B
-    sta.w $420C
-    jml $808225
-
-ConfigureDialogueHdma:
-    lda.b #64
-    sta.l !glassMathTable
-    sta.l !glassSubTable
-    sta.l !glassMathTable+9
-    sta.l !glassSubTable+6
-    lda.b #48
-    sta.l !glassMathTable+6
-    sta.l !glassSubTable+4
-    lda $99
-    sta.l !glassMathTable+1
-    sta.l !glassMathTable+4
-    sta.l !glassMathTable+10
-    lda $9A
-    sta.l !glassMathTable+2
-    sta.l !glassMathTable+5
-    sta.l !glassMathTable+11
-    lda.b #$02
-    sta.l !glassMathTable+7
-    lda.b #$44
-    sta.l !glassMathTable+8
-    lda $1D
-    sta.l !glassSubTable+1
-    sta.l !glassSubTable+3
-    sta.l !glassSubTable+7
-    lda $1C
-    and.b #$13
-    sta.l !glassSubTable+5
-    lda.b #0
-    sta.l !glassMathTable+12
-    sta.l !glassSubTable+8
-
-    rep #$20
-    lda.w #$2D00         ; Channel 4: TS, one register.
-    sta.w $4340
-    lda.w #!glassSubTable
-    sta.w $4342
-    lda.w #$3001         ; Channel 5: CGWSEL and CGADSUB.
-    sta.w $4350
-    lda.w #!glassMathTable
-    sta.w $4352
-    sep #$20
-    lda.b #$7F
-    sta.w $4344
-    sta.w $4354
-    lda $9B
-    ora.b #$30
-    sta.w $420C
-    jml $808225
 
 LineOffsets:
     dw $0000,$02A0,$0540
@@ -509,3 +306,5 @@ incsrc "hud.asm"
 incsrc "names.asm"
 incsrc "menus.asm"
 incsrc "screens.asm"
+
+incsrc "quality.asm"

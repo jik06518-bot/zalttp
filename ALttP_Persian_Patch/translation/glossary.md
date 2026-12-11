@@ -16,3 +16,5 @@
 | Sanctuary | نیایشگاه |
 | Master Sword | شمشیر استاد |
 | Lost Woods | جنگل گمشدگان |
+| Seven Sages / Wise Men | هفت فرزانه |
+| Flute / Ocarina | اوکارینا |

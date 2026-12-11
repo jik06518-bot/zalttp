@@ -79,11 +79,10 @@ its two tilemap rows, and still exercises lam–alef, legacy saves and copy/dele
 
 ## Dialogue and interface update
 
-Framed dialogue uses SNES half-add color math to blend a smooth navy
-panel with the scene. The panel interior stays clear when the game already
-uses color math for lighting. One body font size is used for the
-whole dialogue script. Dense lines can render slightly narrower inside the original 168-pixel
-text area.
+Framed dialogue uses the game's original BG3 border with a transparent
+interior. The text uses the original white palette entry and a one-pixel
+shadow. One body font size is used for the whole dialogue script. Dense lines
+can render slightly narrower inside the original 168-pixel text area.
 
 Pause-panel headings occupy two tile rows. Hand-drawn digit silhouettes
 use the native counts for rupees, bombs, arrows and keys. The graphics
@@ -100,11 +99,21 @@ stock sweep and unfolding animation. Its right-aligned options use a
 cursor on their right. The test enters the death module, checks the
 loaded art, moves the cursor and continues without saving.
 
-## Glass panels and stock audio
+## Transparent dialogue and stock audio
 
-The Snes9x smoke test checks scene detail through the half-add panel,
-clear dialogue during active dungeon subtraction, and normal text ink.
+The Snes9x smoke test checks the border and clear tiles, scene detail in
+lit and dark rooms, original white text, and the rendered dialogue tiles.
 The build verifies every original SPC upload stream byte for byte. Audio
-captured over the first 1,160 Snes9x frames matched the USA 1.0 ROM
-exactly. Persian dialogue uses the native `$0C` character sound, and moving
+captured over the first 1,160 Snes9x frames is identical in both builds
+and the USA 1.0 ROM. Persian dialogue uses the native `$0C` character sound, and moving
 around the name keyboard is silent as on the original screen.
+
+## Early Start, item switching and menu graphics
+
+The graphics suite exercises Start during the early title animation, L/R
+item switching indoors and outdoors, the bird graphics flag in the inventory
+and save menu, and the bunny palette with a blue tunic equipped on the dungeon
+map. Both BPS files apply byte for byte with Floating IPS. Compared with the
+standard ROM, the reduced-flash ROM changes seven effect bytes and the
+checksum. During the title sword flash, Snes9x reports a fixed-color
+intensity of 8 for the changed channels, down from 31 in the standard build.

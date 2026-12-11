@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFont, features
 from tools import patch
 from tools.script import MESSAGE_COUNT, iter_messages
 from tools.persian_names import prepare_name_assets, NAME_TOKEN
-from tools.menus import patch_file_labels, patch_pause_labels
+from tools.menus import patch_file_labels, patch_pause_labels, pc
 from tools.palettes import patch_palettes
 from tools.credits import credit_warmup, end_art, roll_stripes, scene_stripes
 from tools.screens import (boot_logo, caption_mask, counter_tiles, dungeon_map_letters,
@@ -141,7 +141,7 @@ def rasterize_line(line, font, gutter=0):
             if cursor:
                 x = 16 if gutter == 32 else 0
                 ImageDraw.Draw(image).line(((x, 5), (x + 4, 8), (x, 11)), fill=255)
-            return encode_tiles(image, 99, shadow=False), name_start, numbers
+            return encode_tiles(image, 99), name_start, numbers
     raise ValueError(f"Line fails the {WIDTH}×{HEIGHT} pixel budget: {line!r}")
 
 
@@ -232,7 +232,24 @@ def verify_message_controls(source, messages):
                 raise ValueError(f"Control stream changed for message {index}")
 
 
-def assemble(source, messages, asar, scratch):
+def reduce_flashes(target):
+    """Use the gentler Virtual Console timings for three known flash effects."""
+    edits = (
+        (0x8CFE6F, b"\x1f", b"\x08"),            # Title sword flash intensity.
+        (0x87A50D, b"\x03\x03", b"\x18\x18"),    # Ether's last two stages.
+        (0x8ED805, b"\x0e\x00", b"\x02\x00"),    # Tower seal red ramp.
+        (0x8ED818, b"\xc0\x01", b"\x40\x00"),    # Tower seal green ramp.
+        (0x8ED82B, b"\x00\x38", b"\x00\x08"),    # Tower seal blue ramp.
+    )
+    for address, original, replacement in edits:
+        start = pc(address)
+        end = start + len(original)
+        if target[start:end] != original:
+            raise ValueError(f"Unexpected flash data at {address:06X}")
+        target[start:end] = replacement
+
+
+def assemble(source, messages, asar, scratch, dim_flashes=False):
     if not features.check_feature("raqm"):
         raise ValueError("Pillow must be built with libraqm for Arabic shaping and Unicode BiDi")
     font = ImageFont.truetype(str(FONT), BODY_SIZE)
@@ -260,6 +277,8 @@ def assemble(source, messages, asar, scratch):
 
     target[0x7FD7] = 0x0C  # 4 MiB
     patch_palettes(target)
+    if dim_flashes:
+        reduce_flashes(target)
     name_tiles, keyboard, forms, classes, name_stripes, dialogue_tiles = prepare_name_assets(source, FONT, encode_tiles)
     (scratch / "keyboard_tiles.bin").write_bytes(keyboard)
     (scratch / "name_screen.bin").write_bytes(name_stripes)
@@ -296,7 +315,7 @@ def assemble(source, messages, asar, scratch):
     (scratch / "credits_warmup.bin").write_bytes(credit_warmup(credits_first, PIXEL_FONT, encode_tiles))
     (scratch / "end_tiles.bin").write_bytes(end_art(FONT))
     path.write_bytes(target)
-    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm"):
+    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm", "quality.asm"):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
     subprocess.run([asar, str(scratch / "dialogue.asm"), str(path)], check=True)
     target = path.read_bytes()
@@ -313,20 +332,22 @@ def main():
     parser.add_argument("rom", type=Path)
     parser.add_argument("--asar", default="asar")
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
+    parser.add_argument("--reduced-flashes", action="store_true", help="build the reduced-flash variant")
     args = parser.parse_args()
     source = load_rom(args.rom)
     messages = {int(k): v for k, v in json.loads(
         (ROOT / "translation/dialogue.json").read_text(encoding="utf-8")).items()}
     verify_message_controls(source, messages)
     with tempfile.TemporaryDirectory() as temp:
-        target = assemble(source, messages, args.asar, Path(temp))
+        target = assemble(source, messages, args.asar, Path(temp), args.reduced_flashes)
     bps = patch.create(source, target)
     if patch.apply(source, bps) != target:
         raise ValueError("BPS round trip returned different ROM bytes")
     (ROOT / "build").mkdir(exist_ok=True)
     (ROOT / "build/test.sfc").write_bytes(target)
     args.output.mkdir(parents=True, exist_ok=True)
-    (args.output / "ALttP_Persian_Dialogue_Preview.bps").write_bytes(bps)
+    name = "Reduced_Flashes" if args.reduced_flashes else "Dialogue_Preview"
+    (args.output / f"ALttP_Persian_{name}.bps").write_bytes(bps)
     print(f"{len(messages)}/{MESSAGE_COUNT} dialogue slots patched. BPS reapplied byte-for-byte.")
     print(f"Output ROM CRC32: {crc32(target):08x}")
 

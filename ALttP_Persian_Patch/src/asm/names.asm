@@ -653,4 +653,4 @@ FileDigitTiles:
     incbin "file_digits.bin"
 NameScreenStripes:
     incbin "name_screen.bin"
-assert pc() < $C10000
+assert pc() <= $C0B000
