@@ -124,9 +124,14 @@ def run_smoke(core_path, rom_path, output, graphics=False):
             ram[0x10], ram[0x11], ram[0x10C], ram[0x1CD8] = 14, 2, 7, 0
             struct.pack_into("<H", ram, 0x1CF0, message)
             advance(140)
-            assert ram[0x111EE] and vram_word(0x7FF0) == 0x00EE
+            assert bool(ram[0x111EE]) == (not dark)
+            assert vram_word(0x7FF0) == (0 if dark else 0x00FF)
             for row in range(3):
                 verify_rendered_line(message, row, row)
+            data, width, height, pitch = image
+            frame = Image.frombytes("RGB", (width, height), data, "raw", "BGR;16", pitch)
+            shades = frame.crop((48, 158, 103, 182)).getcolors()
+            assert shades and len(shades) > 2, "The room is hidden behind the textbox"
             if dark:
                 assert (ram[0x99], ram[0x9A]) == (2, 0xB3)
             snapshot("dark-item-dialogue" if dark else "map-item-dialogue")
@@ -227,7 +232,7 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         expected = expected_line(message, line_number)
         if ram[0x111EE]:
             assert actual[1::2] == expected[1::2], f"Incorrect text ink for dialogue {message}"
-            assert 0xEE in actual[::2] and 0xBB in actual[::2], "Missing dialogue tint"
+            assert all(bg | ink == 0xFF for bg, ink in zip(actual[::2], actual[1::2])), "Tint has clear pixels"
         elif actual != expected:
             raise AssertionError(f"Incorrect SNES tile graphics for dialogue {message}")
 
@@ -316,7 +321,7 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         assert not any(word(0x111E0 + 2 * digit) for digit in range(3, 6)), "Trailing name cells were not empty"
         assert any(ram[0x10000 + 656:0x10000 + 672]), "Name pixels missing from the first line"
         assert ram[0x111EE], "Bordered gameplay dialogue did not enable the tint"
-        assert vram_word(0x7FF0) == 0x00EE, "Box margin used an empty tile"
+        assert vram_word(0x7FF0) == 0x00FF, "Box margin used an empty tile"
         snapshot("name-in-dialogue")
         tap(0, 85)
         for _ in range(20):

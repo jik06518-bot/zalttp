@@ -125,7 +125,7 @@ NavigatePersianKeyboard:
     lda.w $0B15
     and.b #3
     sta.w $0B15
-    bra .sound
+    bra .draw
 .right:
     inc.w $0B10
     bra .horizontal
@@ -135,9 +135,6 @@ NavigatePersianKeyboard:
     lda.w $0B10
     and.b #31
     sta.w $0B10
-.sound:
-    lda.b #$20
-    sta.w $012E
 .draw:
     lda.w $0B10
     and.b #7

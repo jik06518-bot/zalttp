@@ -79,9 +79,9 @@ its two tilemap rows, and still exercises lam–alef, legacy saves and copy/dele
 
 ## Dialogue and interface update
 
-The framed dialogue draws a navy tint behind the white lettering with a
-pixel pattern that leaves parts of the underlying scene visible. The stock
-color math remains active for lighting. One body font size is used for the
+Framed dialogue uses SNES half-add color math to blend a smooth navy
+panel with the scene. The panel interior stays clear when the game already
+uses color math for lighting. One body font size is used for the
 whole dialogue script. Dense lines can render slightly narrower inside the original 168-pixel
 text area.
 
@@ -99,3 +99,12 @@ The death scene uses two rows of Persian sprite tiles and retains the
 stock sweep and unfolding animation. Its right-aligned options use a
 cursor on their right. The test enters the death module, checks the
 loaded art, moves the cursor and continues without saving.
+
+## Glass panels and stock audio
+
+The Snes9x smoke test checks scene detail through the half-add panel,
+clear dialogue during active dungeon subtraction, and normal text ink.
+The build verifies every original SPC upload stream byte for byte. Audio
+captured over the first 1,160 Snes9x frames matched the USA 1.0 ROM
+exactly. Persian dialogue uses the native `$0C` character sound, and moving
+around the name keyboard is silent as on the original screen.

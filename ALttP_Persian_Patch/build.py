@@ -30,6 +30,9 @@ SHA1 = "6d4f10a8b10e10dbe624cb23cf03b88bb8252973"
 WIDTH, HEIGHT = 168, 16
 BODY_SIZE = 13
 BANK_SIZE = 0x8000
+# SPC upload streams in the verified USA 1.0 image. The light-world
+# stream begins inside the first range.
+STOCK_AUDIO = ((0xC8000, 0xD5337), (0xD5380, 0xD7424), (0xD8000, 0xDB1D7))
 COMMANDS = {
     "NextPic": (0x67, False), "Name": (0x6A, False), "Window": (0x6B, True),
     "Choose": (0x68, False), "Item": (0x69, False), "Selchg": (0x6F, False),
@@ -297,6 +300,8 @@ def assemble(source, messages, asar, scratch):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
     subprocess.run([asar, str(scratch / "dialogue.asm"), str(path)], check=True)
     target = path.read_bytes()
+    if any(source[start:end] != target[start:end] for start, end in STOCK_AUDIO):
+        raise ValueError("An original SPC sound bank was modified")
     checksum_inverse, checksum = struct.unpack_from("<HH", target, 0x7FDC)
     if checksum_inverse ^ checksum != 0xFFFF or sum(target) & 0xFFFF != checksum:
         raise ValueError("Assembler returned an invalid SNES header checksum")
