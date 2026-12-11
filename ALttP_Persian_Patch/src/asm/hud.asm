@@ -1,9 +1,39 @@
-; Replace only the BG3 LIFE lettering after the stock 0x6B graphics
-; upload. Then continue with the last stock upload at its normal VRAM
-; destination. LoadDefaultGraphics runs while the screen is blanked.
+; Load the Persian HUD lettering, digits and symbols around the native
+; graphics transfers. LoadDefaultGraphics runs during forced blank.
 org $80E334
     jml UploadLifeLabel
     nop
+
+; Use the main HUD digits for the transient floor and Super Bomb counters.
+org $8AFCE0
+    dw $2491,$2492,$2493,$2494,$2495,$2496,$2497,$2498,$2499,$2490,$007F
+    dw $007F,$007F,$007F,$007F,$007F,$007F,$007F,$007F,$007F,$007F,$007F
+org $8AFD25
+    jsl DrawFloorNumberBackground
+    nop #20
+org $8AFD3E
+    dw $0002           ; Use the same right-hand cell for every floor number.
+org $8AFD70
+    nop #2             ; The basement branch already has the right-hand index.
+
+org $8DFC18
+    dw $2491
+org $8DFC1F
+    dw $257F           ; One readable fraction across the original three cells.
+org $8DFC26
+    dw $2492
+
+org $89F461
+    jsl LoadPersianGameOverArt
+org $88F5FC
+    db $F0             ; Hide the old lower 8×8 sprite in each column.
+org $88F618
+    db 2               ; Draw the upper sprite as a full 16×16 tile pair.
+
+org $89F680
+    db $EB             ; Place the fairy beside the right-aligned options.
+org $89F699
+    db $38
 
 org $A09000
 UploadLifeLabel:
@@ -29,8 +59,55 @@ UploadLifeLabel:
     pla
     plp
     ldy.b #$69
-    pea.w $E338          ; Stock upload's RTS resumes at PLB / RTL.
+    phk
+    pea.w .last_upload-1
+    pea.w $E339         ; The stock RTS reaches the RTL just past PLB.
     jml $80E33B
+.last_upload:
+    jsl UploadPersianHudSymbols
+    plb
+    rtl
+
+; The floor handler updates the same tiles when the counter expires.
+; Fill its empty cells, and show a minus only on basement floors.
+DrawFloorNumberBackground:
+    lda.w #$007F
+    sta.l $7EC7F4
+    sta.l $7EC832
+    sta.l $7EC834
+    lda.w $00A4
+    and.w #$0080
+    beq .above
+    lda.w #$257E
+    bra .left
+.above:
+    lda.w #$007F
+.left:
+    sta.l $7EC7F2
+    rtl
+
+LoadPersianGameOverArt:
+    jsl $00E3FA
+    php
+    rep #$30
+    pha
+    phx
+    ldx.w #0
+.copy:
+    lda.l GameOverArt,x
+    sta.l $7F1000,x     ; The native half-slot NMI uploads all 32 tiles.
+    inx
+    inx
+    cpx.w #GameOverArtEnd-GameOverArt
+    bcc .copy
+    plx
+    pla
+    plp
+    rtl
 
 LifeLabel:
     incbin "hud.bin"
+GameOverArt:
+    incbin "game_over_tiles.bin"
+GameOverArtEnd:
+assert pc() <= $A0A000

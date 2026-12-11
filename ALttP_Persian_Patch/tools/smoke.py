@@ -132,6 +132,36 @@ def run_smoke(core_path, rom_path, output, graphics=False):
             snapshot("dark-item-dialogue" if dark else "map-item-dialogue")
             assert core.retro_unserialize(state, len(state))
 
+    def verify_rare_ui():
+        state = save_state()
+        ram[0xF37B], ram[0x4A0], ram[0xA4] = 1, 1, 1
+        advance(8)
+        assert [word(0xC704 + 2 * col) for col in range(3)] == [0x2491, 0x257F, 0x2492]
+        assert (word(0xC7F2), word(0xC7F4)) == (0x007F, 0x2492)
+        snapshot("hud-magic-and-floor")
+        ram[0xA4] = 0xFF
+        advance(8)
+        assert (word(0xC7F2), word(0xC7F4)) == (0x257E, 0x2491)
+        assert (word(0xC832), word(0xC834)) == (0x007F, 0x007F)
+        snapshot("hud-basement")
+        assert core.retro_unserialize(state, len(state))
+
+        ram[0x10], ram[0x11] = 0x12, 0
+        advance(600)
+        assert (ram[0x10], ram[0x11]) == (0x12, 9), "Death sequence did not reach its options"
+        pointer = core.retro_get_memory_data(3)
+        art = C.string_at(pointer + 2 * 0x4400, 0x400)
+        assert any(art) and art in rom[0x101000:0x102000], "Persian death banner not uploaded"
+        assert ram[0x850] == 0xEB, "Death cursor did not move to the right"
+        snapshot("game-over-fa")
+        previous_y = ram[0x851]
+        tap(5, 25)
+        assert ram[0x851] != previous_y, "Down did not move the death cursor"
+        ram[0xB0] = 2      # Continue without saving this fixture.
+        tap(8, 160)
+        assert ram[0x10] != 0x12, "Continuing did not leave the death menu"
+        assert core.retro_unserialize(state, len(state))
+
     def verify_map():
         state = save_state()
         for palace, name in ((4, "dungeon-map"), (10, "dungeon-level")):
@@ -302,6 +332,7 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         snapshot("gameplay")
         if graphics:
             verify_room_ui()
+            verify_rare_ui()
             verify_map()
         # Walk from the bed to the doorway before trying Select. The
         # original game disables the save menu indoors at this point.
@@ -315,6 +346,13 @@ def run_smoke(core_path, rom_path, output, graphics=False):
                 break
             advance(1, 5)  # Down
         assert ram[0x10] == 9, (word(0x20), word(0x22))
+        if graphics:
+            time_fixture = save_state()
+            ram[0x4B4], ram[0x4B5] = 37, 18
+            advance(4)
+            assert (word(0xC7F2), word(0xC7F4)) == (0x2493, 0x2497), "Incorrect Super Bomb timer"
+            snapshot("hud-super-bomb-timer")
+            assert core.retro_unserialize(time_fixture, len(time_fixture))
         # Give the emulator fixture two items, then change the selection
         # through the original inventory navigation and NMI transfer.
         ram[0xF340] = 1  # Bow

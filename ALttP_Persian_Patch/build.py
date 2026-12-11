@@ -20,7 +20,8 @@ from tools.persian_names import prepare_name_assets, NAME_TOKEN
 from tools.menus import patch_file_labels, patch_pause_labels
 from tools.palettes import patch_palettes
 from tools.credits import credit_warmup, end_art, roll_stripes, scene_stripes
-from tools.screens import boot_logo, caption_mask, counter_tiles, dungeon_map_letters, title_letters
+from tools.screens import (boot_logo, caption_mask, counter_tiles, dungeon_map_letters,
+                           game_over_letters, hud_symbols, title_letters)
 
 ROOT = Path(__file__).resolve().parent
 FONT = ROOT / "assets/font/PersianScreen-Regular.ttf"
@@ -283,6 +284,8 @@ def assemble(source, messages, asar, scratch):
     (scratch / "dungeon_level.bin").write_bytes(map_level)
     (scratch / "dungeon_map_floors.bin").write_bytes(map_floors)
     (scratch / "counter_tiles.bin").write_bytes(counter_tiles(encode_tiles))
+    (scratch / "hud_symbols.bin").write_bytes(hud_symbols(encode_tiles))
+    (scratch / "game_over_tiles.bin").write_bytes(game_over_letters(target, FONT))
     (scratch / "credits_scenes.bin").write_bytes(scene_stripes(FONT, encode_tiles))
     credits_first, credits_last = roll_stripes(FONT, encode_tiles)
     (scratch / "credits_roll_first.bin").write_bytes(credits_first)

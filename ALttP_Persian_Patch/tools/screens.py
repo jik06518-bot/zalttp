@@ -121,6 +121,28 @@ def counter_tiles(encode_tiles):
     return bytes(tiles)
 
 
+def hud_symbols(encode_tiles):
+    minus = Image.new("L", (8, 8))
+    ImageDraw.Draw(minus).rectangle((1, 3, 5, 4), fill=255)
+    slash = Image.new("L", (8, 8))
+    ImageDraw.Draw(slash).line((5, 0, 1, 6), fill=255, width=2)
+    return b"".join(encode_tiles(image, 100, hud_palette=True) for image in (minus, slash))
+
+
+def game_over_letters(target, font_path):
+    """Lay out the Persian message in the native animated death sprites."""
+    image = Image.new("P", (128, 16))
+    paint_caption(image, "پایان بازی", 23, (0, 0, 128, 16), font_path, 1, 4)
+    expected = bytes.fromhex("40 50 41 51 42 52 43 53 44 54 45 55 43 53 46 56")
+    start = pc(0x88F5B4)
+    if target[start:start + 16] != expected:
+        raise ValueError("Unexpected Game Over sprite tile table")
+    for i in range(8):
+        target[start + i * 2] = 0x40 + i * 2
+    target[pc(0x88F565):pc(0x88F56D)] = bytes(range(0x40, 0xC0, 0x10))
+    return b"".join(tiles_4bpp(image))
+
+
 def dungeon_map_letters(target, font_path, encode_tiles):
     atlas = Atlas(0x180, font_path, encode_tiles)
     cells = atlas.line("نقشه", 6, 2, 0x2000, font_size=15, blank=0x207F)

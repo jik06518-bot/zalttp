@@ -110,6 +110,23 @@ UploadPersianCounters:
     plp
     rtl
 
+UploadPersianHudSymbols:
+    php
+    rep #$30
+    pha
+    phx
+    phy
+    lda.w #HudSymbols
+    ldx.w #$7BF0        ; HUD glyphs $17E–$17F, outside the pause atlas.
+    ldy.w #HudSymbolsEnd-HudSymbols
+    jsr UploadScreenTiles
+    rep #$20
+    ply
+    plx
+    pla
+    plp
+    rtl
+
 ; A = ROM address in this bank, X = VRAM word address, Y = length.
 UploadScreenTiles:
     phb
@@ -147,6 +164,9 @@ DungeonFloorArtEnd:
 CounterArt:
     incbin "counter_tiles.bin"
 CounterArtEnd:
+HudSymbols:
+    incbin "hud_symbols.bin"
+HudSymbolsEnd:
 assert pc() <= $BEA000
 
 org $82865A

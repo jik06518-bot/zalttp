@@ -90,3 +90,12 @@ use the native counts for rupees, bombs, arrows and keys. The graphics
 fixture checks those counts and the map and boomerang messages in lit and
 dark indoor scenes. The original overworld and dungeon palette tables use
 a restrained color grade. The build remains 4 MiB LoROM.
+
+## Rare HUD states and death screen
+
+The graphics run verifies the Persian digits and slash for half magic,
+positive and negative floor indicators, and the Super Bomb countdown.
+The death scene uses two rows of Persian sprite tiles and retains the
+stock sweep and unfolding animation. Its right-aligned options use a
+cursor on their right. The test enters the death module, checks the
+loaded art, moves the cursor and continues without saving.
