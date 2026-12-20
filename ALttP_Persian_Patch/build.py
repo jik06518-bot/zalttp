@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parent
 FONT = ROOT / "assets/font/PersianScreen-Regular.ttf"
 PIXEL_FONT = ROOT / "assets/font/Unixel-Regular.ttf"
 SHA1 = "6d4f10a8b10e10dbe624cb23cf03b88bb8252973"
+REDUX_SHA256 = "5bddeba25c012103d4e4720cda87079ac9948b1b14c54dd39733d24d1d28f547"
 WIDTH, HEIGHT = 168, 16
 BODY_SIZE = 13
 BANK_SIZE = 0x8000
@@ -249,14 +250,15 @@ def reduce_flashes(target):
         target[start:end] = replacement
 
 
-def assemble(source, messages, asar, scratch, dim_flashes=False):
+def assemble(source, messages, asar, scratch, dim_flashes=False, redux=False):
     if not features.check_feature("raqm"):
         raise ValueError("Pillow must be built with libraqm for Arabic shaping and Unicode BiDi")
     font = ImageFont.truetype(str(FONT), BODY_SIZE)
     # Reserve $A0 for code and pointers. Store each message record inside one bank.
     target = bytearray(source.ljust(0x400000, b"\0"))
     pointers = bytearray(MESSAGE_COUNT * 4)
-    slot, used = 0x21, 0
+    # Redux stores maps and graphics in $A1–$A8.
+    slot, used = (0x29 if redux else 0x21), 0
     for index, tokens in sorted(messages.items()):
         stream, lines = encode_message(tokens, font)
         size = 2 + 2 * len(lines) + len(stream) + sum(map(len, lines))
@@ -289,7 +291,14 @@ def assemble(source, messages, asar, scratch, dim_flashes=False):
     file_tiles, file_digits = patch_file_labels(target, FONT, encode_tiles)
     (scratch / "file_tiles.bin").write_bytes(file_tiles)
     (scratch / "file_digits.bin").write_bytes(file_digits)
-    pause_tiles, pause_titles, pause_items = patch_pause_labels(target, FONT, encode_tiles)
+    pause_tiles, pause_titles, pause_items = patch_pause_labels(target, FONT, encode_tiles, redux)
+    counters = counter_tiles(encode_tiles)
+    if redux:
+        # Use the same Persian digits in the pause timer, with the menu's
+        # solid background instead of the HUD's transparent pixels.
+        digits = bytes(b ^ a for a, b in zip(counters[::2], counters[1::2]))
+        colon = bytes([0, 24, 24, 0, 0, 24, 24, 0])
+        pause_tiles += bytes(v for mask in digits + colon for v in (mask ^ 255, 255))
     (scratch / "pause_tiles.bin").write_bytes(pause_tiles)
     (scratch / "pause_titles.bin").write_bytes(pause_titles)
     (scratch / "pause_items.bin").write_bytes(pause_items)
@@ -305,7 +314,7 @@ def assemble(source, messages, asar, scratch, dim_flashes=False):
     (scratch / "dungeon_map_tiles.bin").write_bytes(map_tiles)
     (scratch / "dungeon_level.bin").write_bytes(map_level)
     (scratch / "dungeon_map_floors.bin").write_bytes(map_floors)
-    (scratch / "counter_tiles.bin").write_bytes(counter_tiles(encode_tiles))
+    (scratch / "counter_tiles.bin").write_bytes(counters)
     (scratch / "hud_symbols.bin").write_bytes(hud_symbols(encode_tiles))
     (scratch / "game_over_tiles.bin").write_bytes(game_over_letters(target, FONT))
     (scratch / "credits_scenes.bin").write_bytes(scene_stripes(FONT, encode_tiles))
@@ -317,8 +326,10 @@ def assemble(source, messages, asar, scratch, dim_flashes=False):
     path.write_bytes(target)
     for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm", "quality.asm"):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
-    subprocess.run([asar, str(scratch / "dialogue.asm"), str(path)], check=True)
+    subprocess.run([asar, f"-Dredux={int(redux)}", str(scratch / "dialogue.asm"), str(path)], check=True)
     target = path.read_bytes()
+    if redux and target[0x108000:0x148000] != source[0x108000:0x148000]:
+        raise ValueError("Persian assets collided with Redux map data")
     if any(source[start:end] != target[start:end] for start, end in STOCK_AUDIO):
         raise ValueError("An original SPC sound bank was modified")
     checksum_inverse, checksum = struct.unpack_from("<HH", target, 0x7FDC)
@@ -332,22 +343,40 @@ def main():
     parser.add_argument("rom", type=Path)
     parser.add_argument("--asar", default="asar")
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
-    parser.add_argument("--reduced-flashes", action="store_true", help="build the reduced-flash variant")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--reduced-flashes", action="store_true", help="build the reduced-flash variant")
+    variant.add_argument("--redux", type=Path, help="combine the official Link to the Past Redux.bps with Persian")
     args = parser.parse_args()
     source = load_rom(args.rom)
     messages = {int(k): v for k, v in json.loads(
         (ROOT / "translation/dialogue.json").read_text(encoding="utf-8")).items()}
     verify_message_controls(source, messages)
+    base = source
+    name = "Reduced_Flashes" if args.reduced_flashes else "Dialogue_Preview"
+    if args.redux:
+        redux_patch = args.redux.read_bytes()
+        if hashlib.sha256(redux_patch).hexdigest() != REDUX_SHA256:
+            parser.error("Expected the supported Link to the Past Redux.bps (see README)")
+        base = patch.apply(source, redux_patch)
+        name = "Redux"
+        # Redux awards Wisdom in the blue dungeon and Power in the red one.
+        for index, phrase in ((90, "آویز خرد را به دست آوردی!"), (91, "آویز قدرت را به دست آوردی!"),
+                              (131, "آویز خرد را گرفتی!"), (132, "آویز قدرت را گرفتی!")):
+            messages[index][0] = phrase
     with tempfile.TemporaryDirectory() as temp:
-        target = assemble(source, messages, args.asar, Path(temp), args.reduced_flashes)
+        target = assemble(base, messages, args.asar, Path(temp), args.reduced_flashes, bool(args.redux))
     bps = patch.create(source, target)
     if patch.apply(source, bps) != target:
         raise ValueError("BPS round trip returned different ROM bytes")
     (ROOT / "build").mkdir(exist_ok=True)
     (ROOT / "build/test.sfc").write_bytes(target)
     args.output.mkdir(parents=True, exist_ok=True)
-    name = "Reduced_Flashes" if args.reduced_flashes else "Dialogue_Preview"
     (args.output / f"ALttP_Persian_{name}.bps").write_bytes(bps)
+    if args.redux:
+        overlay = patch.create(base, target)
+        if patch.apply(base, overlay) != target:
+            raise ValueError("Redux overlay round trip failed")
+        (args.output / "ALttP_Persian_for_Redux.bps").write_bytes(overlay)
     print(f"{len(messages)}/{MESSAGE_COUNT} dialogue slots patched. BPS reapplied byte-for-byte.")
     print(f"Output ROM CRC32: {crc32(target):08x}")
 

@@ -118,7 +118,7 @@ PAUSE_TABLES = [
 ]
 
 
-def patch_pause_labels(target, font_path, encode_tiles):
+def patch_pause_labels(target, font_path, encode_tiles, redux=False):
     # The stock English ability and item font occupied $150–$16F.
     atlas = Atlas(PAUSE_TILE_BASE, font_path, encode_tiles, opaque=True,
                   first_slots=range(0x150, 0x170))
@@ -136,11 +136,27 @@ def patch_pause_labels(target, font_path, encode_tiles):
                 # The NMI replaces this marker before the tilemap DMA.
                 values.extend([0x2700 | index, *range(0x25F1, 0x2600)])
         else:
+            if redux:
+                continue
             palette = 0x2C00 if address == 0x8DF931 else 0x2400
             values = [value for phrase in text
                       for value in label(phrase, cols, rows, palette, inset=2 if cols == 5 else 0)]
         start = pc(address)
         target[start:start + len(values) * 2] = pack_words(values)
+
+    if redux:
+        # Redux increments the header's tile number vertically, then horizontally.
+        # Its banner background is palette index 1 and its lettering is index 2.
+        title = atlas.raster("ابزار و تجهیزات", 9, 2, 14)
+        banner = bytearray()
+        for column in range(9):
+            for row in range(2):
+                start = (column + row * 9) * 16
+                for background in title[start:start + 16:2]:
+                    banner.extend((background, background ^ 0xFF))
+        for title in ("آویزها", "بلورها"):
+            banner.extend(atlas.raster(title, 8, 2, 15, inset=4))
+        return bytes(banner), b"", b"".join(item_images)
 
     for address, title in ((0x8DE860, "آویزها"), (0x8DE914, "بلورها")):
         cells = label(title, 8, 2, font_size=16, inset=2)

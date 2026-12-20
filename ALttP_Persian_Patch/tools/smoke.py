@@ -19,6 +19,7 @@ def run_smoke(core_path, rom_path, output, graphics=False):
     output.mkdir(parents=True, exist_ok=True)
     core = C.CDLL(str(core_path.resolve()))
     rom = rom_path.read_bytes()
+    redux = rom[0x7FD5] == 0x30  # FastROM in the supported Redux build.
     buffer = C.create_string_buffer(rom)
     image = None
     pressed = None
@@ -117,7 +118,8 @@ def run_smoke(core_path, rom_path, output, graphics=False):
             struct.pack_into("<HH", ram, 0xF360, 294, 294)
             ram[0xF340], ram[0xF343], ram[0xF377], ram[0xF36F] = 1, 37, 65, 8
             advance(20)
-            counters = [word(0xC740 + 2 * col) & 0x3FF for col in range(8, 19)]
+            start = 14 if redux else 8
+            counters = [word(0xC740 + 2 * col) & 0x3FF for col in range(start, start + 11)]
             assert set(range(0x92, 0x9A)).issubset(counters), counters
             if dark:
                 # The stock dungeon subtraction settings. The background
@@ -150,7 +152,10 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         state = save_state()
         ram[0xF37B], ram[0x4A0], ram[0xA4] = 1, 1, 1
         advance(8)
-        assert [word(0xC704 + 2 * col) for col in range(3)] == [0x2491, 0x257F, 0x2492]
+        fraction = 0xC79C if redux else 0xC704
+        assert [word(fraction + 2 * col) for col in range(3)] == [0x2491, 0x257F, 0x2492]
+        if redux:
+            assert ram[0xC789] == 0x2C, "Lost the blue magic upgrade"
         assert (word(0xC7F2), word(0xC7F4)) == (0x007F, 0x2492)
         snapshot("hud-magic-and-floor")
         ram[0xA4] = 0xFF
@@ -221,9 +226,46 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         tap(10)
         assert ram[0x202] == 0, "L equipped a nonexistent item"
         ram[0xF340], ram[0xF34A] = 1, 1   # Bow, lamp.
+        if redux:
+            ram[0x202], ram[0x303] = 1, 3  # Native Redux cycles from an equipped item.
         for button, expected in ((10, (11, 9)), (11, (1, 3)), (11, (11, 9)), (10, (1, 3))):
             tap(button)
             assert (ram[0x202], ram[0x303]) == expected, "L/R did not equip the displayed item"
+        assert core.retro_unserialize(state, len(state))
+
+    def verify_redux_inventory():
+        state = save_state()
+        advance(70)
+        ram[0xF340:0xF354] = bytes([1] * 20)
+        ram[0xF34C], ram[0xF34F], ram[0xF353] = 2, 1, 2  # Ocarina, shovel, mirror.
+        bottles = (2, 3, 6, 8)
+        ram[0xF35C:0xF360] = bytes(bottles)
+        ram[0x202], ram[0xF3C5], ram[0xF37A], ram[0xF339] = 1, 3, 127, 100
+        advance(20)
+        tap(3, 110)
+        assert word(0x11D6) == 0x2D80 and word(0x13EC) == 0x25A2
+        assert [word(a) for a in (0x136E, 0x1370, 0x1374, 0x1376)] == [
+            0x25B2, 0x25B3, 0x25B6, 0x25B2]  # 01:40
+        labels = [0x6F1C9 + 32 * i for i in range(20)]
+        labels[12], labels[15], labels[19] = 0x6F569, 0x6F349, 0x6F5A9
+        labels.extend(0x6F449 + 32 * (item - 1) for item in bottles)
+        for slot, address in enumerate(labels, 1):
+            assert ram[0x202] == slot, (slot, ram[0x202])
+            start = 0x1F8000 + (rom[address] & 63) * 256
+            actual = C.string_at(core.retro_get_memory_data(3) + 2 * 0x7F80, 256)
+            assert actual == rom[start:start + 256], ("Wrong item caption", slot)
+            assert word(0x1718) == 0x25F8 and word(0x1750) == 0x2CF2
+            if slot in (1, 13, 16, 24):
+                snapshot(f"redux-slot-{slot}")
+            tap(7, 30)
+        assert ram[0x202] == 1
+        tap(3, 110)
+        for slot in range(2, 25):
+            tap(11, 10)
+            if slot <= 20:
+                assert ram[0x202] == slot
+            else:
+                assert (ram[0x202], ram[0x15020], ram[0x15021]) == (16, slot - 20, 1)
         assert core.retro_unserialize(state, len(state))
 
     def verify_bird_graphics_suppressed():
@@ -376,8 +418,9 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         advance(180)  # Let the opening cutscene release the movement lock.
         pointer = core.retro_get_memory_data(3)
         assert pointer, "Snes9x did not expose SNES VRAM"
-        life_tiles = C.string_at(pointer + 0x7558 * 2, 32)
-        assert life_tiles != bytes(32) and life_tiles in rom[0x101000:0x101100], "HUD label not uploaded"
+        life_tiles = C.string_at(pointer + (0x7BE0 if redux else 0x7558) * 2, 32)
+        bank = 0x1F0000 if redux else 0x101000
+        assert life_tiles != bytes(32) and life_tiles in rom[bank:bank + 0x2000], "HUD label not uploaded"
         snapshot("gameplay")
         if graphics:
             verify_room_ui()
@@ -398,6 +441,8 @@ def run_smoke(core_path, rom_path, output, graphics=False):
             advance(1, 5)  # Down
         assert ram[0x10] == 9, (word(0x20), word(0x22))
         if graphics:
+            if redux:
+                verify_redux_inventory()
             verify_shoulder_items()
             time_fixture = save_state()
             ram[0x4B4], ram[0x4B5] = 37, 18

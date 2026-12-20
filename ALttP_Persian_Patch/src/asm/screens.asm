@@ -117,7 +117,11 @@ UploadPersianHudSymbols:
     phx
     phy
     lda.w #HudSymbols
+if !redux
+    ldx.w #$7BE0        ; $17C–$17F. Redux uses $AB for its inventory.
+else
     ldx.w #$7BF0        ; HUD glyphs $17E–$17F, outside the pause atlas.
+endif
     ldy.w #HudSymbolsEnd-HudSymbols
     jsr UploadScreenTiles
     rep #$20
@@ -165,6 +169,9 @@ CounterArt:
     incbin "counter_tiles.bin"
 CounterArtEnd:
 HudSymbols:
+if !redux
+    incbin "hud.bin"    ; Upload after decompression at $7800.
+endif
     incbin "hud_symbols.bin"
 HudSymbolsEnd:
 assert pc() <= $BEA000

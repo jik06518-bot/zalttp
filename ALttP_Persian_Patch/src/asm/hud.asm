@@ -16,12 +16,21 @@ org $8AFD3E
 org $8AFD70
     nop #2             ; The basement branch already has the right-hand index.
 
+if !redux == 0
 org $8DFC18
     dw $2491
 org $8DFC1F
     dw $257F           ; One readable fraction across the original three cells.
 org $8DFC26
     dw $2492
+else
+; Redux moves hearts to the left and gives the magic meter a blue
+; upgrade. Add the Persian labels beside those native indicators.
+org $8DFE79
+    dw $257C,$257D
+org $8DFC50
+    jsl DrawReduxMagicFraction
+endif
 
 org $89F461
     jsl LoadPersianGameOverArt
@@ -41,6 +50,7 @@ UploadLifeLabel:
     rep #$30
     pha
     phx
+if !redux == 0
     lda.w #$7558         ; VRAM word address for BG3 tile $AB.
     sta.w $2116
     ldx.w #0
@@ -51,6 +61,7 @@ UploadLifeLabel:
     inx
     cpx.w #32
     bne .copy
+endif
     jsl UploadPersianCounters
     rep #$30
     lda.w #$7800         ; Next stock decompression destination.
@@ -67,6 +78,21 @@ UploadLifeLabel:
     jsl UploadPersianHudSymbols
     plb
     rtl
+
+if !redux
+DrawReduxMagicFraction:
+    lda.l $7EF37B
+    and.w #$00FF
+    beq .done
+    lda.w #$2491
+    sta.l $7EC79C
+    lda.w #$257F
+    sta.l $7EC79E
+    lda.w #$2492
+    sta.l $7EC7A0
+.done:
+    rtl
+endif
 
 ; The floor handler updates the same tiles when the counter expires.
 ; Fill its empty cells, and show a minus only on basement floors.
@@ -105,8 +131,10 @@ LoadPersianGameOverArt:
     plp
     rtl
 
+if !redux == 0
 LifeLabel:
     incbin "hud.bin"
+endif
 GameOverArt:
     incbin "game_over_tiles.bin"
 GameOverArtEnd:

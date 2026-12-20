@@ -1,3 +1,4 @@
+if !redux == 0
 ; Keep the full title animation when idle; accept Start once the intro
 ; has reached the same title entry phase in either ROM variant.
 org $8CC123
@@ -14,18 +15,23 @@ org $82A55A
 org $88832D
     jsl ReadMenuEffectGraphics
     nop #2
+endif
+; Compare only the module byte, independently of the active submenu.
 org $80876B
     jsl ReadMenuBirdGraphics
     nop #2
 
+if !redux == 0
 org $8ED6C8
     jsl GetFormArmor
 org $9BEDFB
     jsl GetFormArmor
 org $9BEE1D
     jsl GetFormGloves
+endif
 
 org $C0B000
+if !redux == 0
 CycleYItemWithShoulders:
     lda $F6
     and.b #$70
@@ -95,6 +101,7 @@ ReadMenuEffectGraphics:
 .skip:
     lda.b #0
     rtl
+endif
 
 ReadMenuBirdGraphics:
     sta.w $0AF2
@@ -107,6 +114,7 @@ ReadMenuBirdGraphics:
     lda.w $0AF4
     rtl
 
+if !redux == 0
 GetFormArmor:
     lda $02E0
     ora $56
@@ -128,3 +136,4 @@ GetFormGloves:
 .equipped:
     lda.l $7EF354
     rtl
+endif
