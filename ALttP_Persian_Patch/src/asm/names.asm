@@ -66,7 +66,7 @@ UploadFileMenuTiles:
     ldy.w #48
     jsr UploadFileGraphics
     plp
-    jml $1BEF96          ; Stock file-picker palette upload.
+    jml $1BEF96|!romMirror ; File-picker palette upload.
 
 ; A = ROM address, X = VRAM address, Y = length. Force blank is active.
 UploadFileGraphics:

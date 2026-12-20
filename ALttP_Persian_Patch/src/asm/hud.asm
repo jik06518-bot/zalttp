@@ -30,6 +30,10 @@ org $8DFE79
     dw $257C,$257D
 org $8DFC50
     jsl DrawReduxMagicFraction
+; The death sequence uploads through $7BFF. Leave the last four BG3
+; tiles ($17C–$17F) intact while the HUD is still on screen.
+org $809057
+    dw $07C0
 endif
 
 org $89F461
@@ -113,7 +117,7 @@ DrawFloorNumberBackground:
     rtl
 
 LoadPersianGameOverArt:
-    jsl $00E3FA
+    jsl $00E3FA|!romMirror
     php
     rep #$30
     pha

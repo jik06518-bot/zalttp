@@ -1,5 +1,33 @@
 # Preview validation
 
+## Redux
+
+| Title | All four bottles |
+|---|---|
+| ![Persian title screen](redux/title-logo.png) | ![Twenty-fourth slot, golden bee](redux/redux-slot-24.png) |
+| **Reopened after dialogue** | **Game over** |
+| ![Lamp caption on a clean navy panel](redux/redux-reopen-1.png) | ![Life label remains visible at top left](redux/game-over-fa.png) |
+
+Both Floating IPS installation paths produced the same 4 MiB ROM, CRC32
+`2599DAFA`, SHA-256 `a17facc99d10749c0269507a911c23b5974720fa7fb788c0db7131a440589eb5`.
+Rebuilding the standard and reduced-flash BPS files reproduced their previous bytes.
+
+- Snes9x compared the visible pixels of all 24 item captions with their
+  Persian tiles, checked an empty inventory, reopened the menu twice after
+  the save dialogue and cycled through the four bottles with R. The full
+  inventory was seeded in emulator RAM.
+- The graphics test compared the entire title BG1 map in VRAM with the
+  Persian stripe data and checked that the game-over transfer preserved
+  the life and magic symbols.
+- The three original SPC bank ranges were unchanged. With no external
+  MSU-1 tracks, the English and Persian Redux builds produced identical
+  stereo PCM over the first 1,160 frames in the same Snes9x core. The
+  original USA release has different startup timing.
+- These checks use scripted inputs and selected game states. Continuous
+  play through the whole game, hardware and external MSU-1 audio remain untested.
+
+## Earlier standard builds
+
 - Verified the user-supplied USA 1.0 source by size, CRC32 and SHA-1.
 - Extracted 397 dialogue slots. Compared every decoded slot with the
   independent snesrev/zelda3 extractor.

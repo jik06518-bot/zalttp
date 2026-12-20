@@ -15,7 +15,7 @@ class GameInfo(C.Structure):
     ]
 
 
-def run_smoke(core_path, rom_path, output, graphics=False):
+def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
     output.mkdir(parents=True, exist_ok=True)
     core = C.CDLL(str(core_path.resolve()))
     rom = rom_path.read_bytes()
@@ -23,6 +23,7 @@ def run_smoke(core_path, rom_path, output, graphics=False):
     buffer = C.create_string_buffer(rom)
     image = None
     pressed = None
+    pcm = bytearray()
 
     @C.CFUNCTYPE(C.c_bool, C.c_uint, C.c_void_p)
     def environment(command, data):
@@ -41,6 +42,8 @@ def run_smoke(core_path, rom_path, output, graphics=False):
 
     @C.CFUNCTYPE(C.c_size_t, C.c_void_p, C.c_size_t)
     def audio(_data, count):
+        if startup_pcm and _data:
+            pcm.extend(C.string_at(_data, count * 4))  # stereo, signed 16-bit
         return count
 
     @C.CFUNCTYPE(None)
@@ -165,6 +168,8 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         snapshot("hud-basement")
         assert core.retro_unserialize(state, len(state))
 
+        pointer = core.retro_get_memory_data(3)
+        hud_symbols = C.string_at(pointer + 2 * 0x7BE0, 64)
         ram[0x10], ram[0x11] = 0x12, 0
         advance(600)
         assert (ram[0x10], ram[0x11]) == (0x12, 9), "Death sequence did not reach its options"
@@ -173,6 +178,8 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         assert any(art) and art in rom[0x101000:0x102000], "Persian death banner not uploaded"
         assert ram[0x850] == 0xEB, "Death cursor did not move to the right"
         snapshot("game-over-fa")
+        if redux:
+            assert C.string_at(pointer + 2 * 0x7BE0, 64) == hud_symbols, "Death damaged HUD symbols"
         previous_y = ram[0x851]
         tap(5, 25)
         assert ram[0x851] != previous_y, "Down did not move the death cursor"
@@ -233,6 +240,50 @@ def run_smoke(core_path, rom_path, output, graphics=False):
             assert (ram[0x202], ram[0x303]) == expected, "L/R did not equip the displayed item"
         assert core.retro_unserialize(state, len(state))
 
+    def verify_redux_caption(address=None):
+        # Check the frame itself. The original regression left a red strip
+        # from the last dialogue even though the inventory cursor worked.
+        data, width, height, pitch = image
+        frame = Image.frombytes("RGB", (width, height), data, "raw", "BGR;16", pitch)
+        panel = frame.crop((64, 187, 192, 211))
+        expected = Image.new("RGB", panel.size, (16, 32, 57))
+        if address is None:
+            assert panel.tobytes() == expected.tobytes(), "Stale pixels in empty caption"
+            return
+        start = 0x1F8000 + (rom[address] & 63) * 256
+        actual = C.string_at(core.retro_get_memory_data(3) + 2 * 0x7F80, 256)
+        assert actual == rom[start:start + 256], ("Wrong item caption", ram[0x202])
+        assert word(0x1718) == 0x25F8 and word(0x1750) == 0x2CF2
+        for tile in range(16):
+            for row in range(8):
+                ink = actual[tile * 16 + row * 2] ^ 255
+                for x in range(8):
+                    if ink & (128 >> x):
+                        expected.putpixel((32 + tile % 8 * 8 + x, 4 + tile // 8 * 8 + row),
+                                          (255, 255, 255))
+        assert panel.tobytes() == expected.tobytes(), ("Clipped caption", ram[0x202])
+
+    def verify_redux_reopen():
+        state = save_state()
+        advance(70)
+        tap(3, 110)
+        assert ram[0x202] == 0 and word(0x13EC) == 0x2592
+        snapshot("redux-empty")
+        verify_redux_caption()
+        tap(3, 110)
+        tap(2, 110)  # A save dialogue reuses some of the menu graphics.
+        assert word(0x1CF0) == 390
+        tap(8, 110)
+        assert (ram[0x10], ram[0x11]) == (9, 0)
+        ram[0xF34A] = 1
+        for i in range(2):
+            tap(3, 110)
+            assert ram[0x202] == 11
+            verify_redux_caption(0x6F1C9 + 32 * 10)
+            snapshot(f"redux-reopen-{i}")
+            tap(3, 110)
+        assert core.retro_unserialize(state, len(state))
+
     def verify_redux_inventory():
         state = save_state()
         advance(70)
@@ -251,10 +302,8 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         labels.extend(0x6F449 + 32 * (item - 1) for item in bottles)
         for slot, address in enumerate(labels, 1):
             assert ram[0x202] == slot, (slot, ram[0x202])
-            start = 0x1F8000 + (rom[address] & 63) * 256
-            actual = C.string_at(core.retro_get_memory_data(3) + 2 * 0x7F80, 256)
-            assert actual == rom[start:start + 256], ("Wrong item caption", slot)
-            assert word(0x1718) == 0x25F8 and word(0x1750) == 0x2CF2
+            verify_redux_caption(address)
+            assert word(0x1372) in (0x25BC, 0x2CF5), "Invalid timer separator"
             if slot in (1, 13, 16, 24):
                 snapshot(f"redux-slot-{slot}")
             tap(7, 30)
@@ -273,12 +322,26 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         advance(2)
         assert word(0xAF4) == 0, "Bird graphics can leak into the menu"
 
+    def verify_title_map():
+        # Reconstruct the Persian BG1 map independently from the normal
+        # stripe list. Redux loads this layer from a second location.
+        expected = bytearray(b"\xec\x01" * 1024)
+        offset = 0x65D6D
+        while offset < 0x65F15:
+            address, length = struct.unpack_from(">HH", rom, offset)
+            start = 2 * (address - 0x1000)
+            expected[start:start + length + 1] = rom[offset + 4:offset + 5 + length]
+            offset += length + 5
+        actual = C.string_at(core.retro_get_memory_data(3) + 0x2000, 2048)
+        assert actual == expected, "Title map does not match Persian lettering"
+
     def verify_ending():
         for frame in range(1160):
             advance(1)
             if frame == 95:
                 snapshot("startup-logo")
         snapshot("title-logo")
+        verify_title_map()
         # Seed the original ending entry from a clean title session, then let
         # all scene transitions and the entire credit roll run uninterrupted.
         ram[0x10], ram[0x11], ram[0xB0] = 0x1A, 0, 0
@@ -328,6 +391,12 @@ def run_smoke(core_path, rom_path, output, graphics=False):
     core.retro_init()
     try:
         ram = boot()
+        if startup_pcm:
+            advance(1160)
+            assert any(pcm), "No startup audio received"
+            (output / "startup.pcm").write_bytes(pcm)
+            core.retro_unload_game()
+            return
         rendered = set()
         saw_rtl = False
         first_line = expected_line(274, 0)
@@ -442,6 +511,7 @@ def run_smoke(core_path, rom_path, output, graphics=False):
         assert ram[0x10] == 9, (word(0x20), word(0x22))
         if graphics:
             if redux:
+                verify_redux_reopen()
                 verify_redux_inventory()
             verify_shoulder_items()
             time_fixture = save_state()
@@ -693,6 +763,8 @@ if __name__ == "__main__":
     parser.add_argument("core", type=Path)
     parser.add_argument("rom", type=Path)
     parser.add_argument("screenshots", type=Path)
-    parser.add_argument("--graphics", action="store_true", help="also run dungeon map and ending fixtures")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--graphics", action="store_true", help="also run dungeon map and ending fixtures")
+    mode.add_argument("--startup-pcm", action="store_true", help="only capture audio for the first 1160 frames")
     args = parser.parse_args()
-    run_smoke(args.core, args.rom, args.screenshots, args.graphics)
+    run_smoke(args.core, args.rom, args.screenshots, args.graphics, args.startup_pcm)

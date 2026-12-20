@@ -15,3 +15,14 @@
   patch has its own layout, colors and artwork.
   [A Link to the Past Redux](https://github.com/ShadowOne333/A-Link-to-the-Past-Redux/tree/10d39d9f4454bb0d45a8ae720955f424d9f0c7ca)
 - Assembly and emulator validation: Asar and Snes9x.
+
+## Combined Persian Redux edition
+
+The combined BPS includes the changes from [A Link to the Past Redux by
+ShadowOne333 and contributors](https://github.com/ShadowOne333/A-Link-to-the-Past-Redux/tree/10d39d9f4454bb0d45a8ae720955f424d9f0c7ca),
+including the work of Conn, qwertymodo, Euclid and PowerPanda. See the
+[upstream credits and source](https://github.com/ShadowOne333/A-Link-to-the-Past-Redux/blob/10d39d9f4454bb0d45a8ae720955f424d9f0c7ca/ReadMe.md#credits)
+and [GNU GPL v3](docs/redux/COPYING). The Persian adaptation adds its own
+text renderer, title map, menu layout, captions, graphics and HUD fixes.
+The changes and rebuild scripts are in this repository. The underlying game
+and fonts retain their respective rights and licenses.

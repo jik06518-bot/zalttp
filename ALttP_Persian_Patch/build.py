@@ -306,7 +306,11 @@ def assemble(source, messages, asar, scratch, dim_flashes=False, redux=False):
     (scratch / "table.bin").write_bytes(pointers)
     hud = caption_mask("جان", 11, (16, 8), FONT)
     (scratch / "hud.bin").write_bytes(encode_tiles(hud, 100, hud_palette=True, shadow=False))
-    title, copyright_art = title_letters(target, FONT)
+    title, copyright_art, title_map = title_letters(target, FONT)
+    if redux:
+        if source[0x108000:0x108004] != bytes.fromhex("10 00 07 FF") or len(title_map) != 0x800:
+            raise ValueError("Unexpected Redux title map")
+        target[0x108004:0x108804] = title_map
     (scratch / "boot_logo.bin").write_bytes(boot_logo(target, FONT))
     (scratch / "title_tiles.bin").write_bytes(title)
     (scratch / "copyright_tiles.bin").write_bytes(copyright_art)
@@ -328,8 +332,10 @@ def assemble(source, messages, asar, scratch, dim_flashes=False, redux=False):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
     subprocess.run([asar, f"-Dredux={int(redux)}", str(scratch / "dialogue.asm"), str(path)], check=True)
     target = path.read_bytes()
-    if redux and target[0x108000:0x148000] != source[0x108000:0x148000]:
-        raise ValueError("Persian assets collided with Redux map data")
+    if redux:
+        expected = source[0x108000:0x108004] + title_map + source[0x108804:0x148000]
+        if target[0x108000:0x148000] != expected:
+            raise ValueError("Persian assets collided with Redux map data")
     if any(source[start:end] != target[start:end] for start, end in STOCK_AUDIO):
         raise ValueError("An original SPC sound bank was modified")
     checksum_inverse, checksum = struct.unpack_from("<HH", target, 0x7FDC)

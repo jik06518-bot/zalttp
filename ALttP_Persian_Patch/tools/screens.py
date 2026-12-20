@@ -51,6 +51,9 @@ def title_letters(target, font_path):
     paint_caption(image, "پیوندی به گذشته", 20, (80, 124, 128, 24), font_path, 12, 1)
 
     atlas = {}
+    # Redux loads a complete 32 x 32 BG1 map from $A1:8004 instead of
+    # drawing the individual strips from bank $8C. Clear the English edges.
+    title_map = bytearray(pack_words([0x01EC] * 1024))
     tiles = list(tiles_4bpp(image))
     offset, end = pc(0x8CDD6D), pc(0x8CDF15)
     while offset < end:
@@ -62,7 +65,12 @@ def title_letters(target, font_path):
         row = tiles[y * 32 + x:y * 32 + x + count]
         values = [0x1800 | (0x100 + atlas.setdefault(tile, len(atlas))) if any(tile)
                   else 0x1800 | (0x100 + atlas.setdefault(bytes(32), len(atlas))) for tile in row]
-        target[offset + 4:offset + 4 + 2 * count] = pack_words(values)
+        if not (0 <= y < 32 and 0 <= x <= 32 - count and len(values) == count):
+            raise ValueError("Title stripe outside BG1")
+        data = pack_words(values)
+        target[offset + 4:offset + 4 + 2 * count] = data
+        start = (y * 32 + x) * 2
+        title_map[start:start + len(data)] = data
         offset += length + 5
     if offset != end or len(atlas) > 128:
         raise ValueError("Unexpected title stripe or tile capacity")
@@ -80,7 +88,7 @@ def title_letters(target, font_path):
             struct.pack_into("<hhBBH", target, start, 16*i-12, -3, 0x40+2*i, 0x0A, 0x0200)
         else:
             struct.pack_into("<h", target, start + 2, 48)
-    return b"".join(atlas), copyright_tiles
+    return b"".join(atlas), copyright_tiles, bytes(title_map)
 
 
 def boot_logo(target, font_path):

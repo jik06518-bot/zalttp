@@ -12,7 +12,7 @@ org $8AE1A4
 
 org $BE8000
 LoadPersianBootLogo:
-    jsl $028000
+    jsl $028000|!romMirror
     php
     rep #$30
     pha
@@ -35,7 +35,7 @@ LoadPersianBootLogo:
     rtl
 
 LoadPersianTitle:
-    jsl $00E19B
+    jsl $00E19B|!romMirror
     php
     rep #$30
     pha
@@ -53,7 +53,7 @@ LoadPersianTitle:
     rtl
 
 LoadPersianCopyright:
-    jsl $00E384
+    jsl $00E384|!romMirror
     php
     rep #$30
     pha
@@ -71,7 +71,7 @@ LoadPersianCopyright:
     rtl
 
 LoadPersianDungeonMap:
-    jsl $00E19B
+    jsl $00E19B|!romMirror
     php
     rep #$30
     pha
@@ -272,7 +272,7 @@ LoadPersianEpilogue:
     jml $8EC37B
 
 LoadPersianEpilogueTiles:
-    jsl $00E19B
+    jsl $00E19B|!romMirror
     php
     rep #$30
     pha
@@ -492,10 +492,10 @@ WarmUpPersianCredits:
     sep #$30
     plb
 .animate:
-    jml $0CCBA2
+    jml $0CCBA2|!romMirror
 
 LoadPersianEndArt:
-    jsl $00E384
+    jsl $00E384|!romMirror
     php
     rep #$30
     pha

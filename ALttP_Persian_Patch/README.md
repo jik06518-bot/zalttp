@@ -27,13 +27,13 @@ L و R بین ابزارهای موجود برای دکمهٔ Y جابه‌جا 
 A حرف را وارد می‌کند،
 B حرف آخر را پاک می‌کند، X فاصله می‌گذارد و Start نام را ثبت می‌کند.
 هر دکمه در راهنمای بالای صفحه برچسب جداگانه دارد.
-تا شش حرف می‌توان وارد کرد. در بخش‌هایی که متنشان هنوز انگلیسی است،
-نام فارسی به‌صورت تقریبی با حروف لاتین نشان داده می‌شود.
+تا شش حرف می‌توان وارد کرد.
 
 برای نسخهٔ آزمایشی ترکیبی، [پچ فارسی همراه Redux برای رام اصلی](dist/ALttP_Persian_Redux.bps)
 با CRC32 ورودی `777AAC2F` یا [فارسی‌ساز مخصوص رام Redux](dist/ALttP_Persian_for_Redux.bps)
 با CRC32 ورودی `F609EE73` را انتخاب کنید. فقط یکی از این دو را نصب کنید.
-[راهنمای ادامه و وضعیت آزمون‌ها](docs/continue-fa.md)
+خروجی هر دو مسیر یکسان است و CRC32 آن `2599DAFA` است.
+[تصاویر و گزارش آزمون](docs/test-report.md#redux) · [راهنمای ادامه](docs/continue-fa.md)
 
 برای نسخهٔ استاندارد یا کم‌چشمک، پچ مربوط را با Floating IPS روی ROM اصلیِ بدون هدر کپی‌کننده اعمال کنید.
 اگر ROM داخل ZIP است، قبل از اعمال پچ آن را استخراج کنید. دستور
@@ -72,6 +72,13 @@ python3 tools/smoke.py /path/to/snes9x_libretro.so build/test.sfc build/screensh
 ```
 
 To build the reduced-flash BPS, add `--reduced-flashes` to the build command.
+
+For the combined edition, supply the original USA ROM and add
+`--redux "/path/to/Link to the Past Redux.bps"` using the
+[supported upstream release](CREDITS.md). Apply only one output patch.
+`ALttP_Persian_Redux.bps` takes the original USA image and
+`ALttP_Persian_for_Redux.bps` takes the English Redux image (CRC32
+`F609EE73`). Both produce CRC32 `2599DAFA`.
 
 [بررسی فایل ترجمهٔ ارسالی](docs/translation-review-fa.md)
 

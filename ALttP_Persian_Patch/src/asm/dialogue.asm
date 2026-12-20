@@ -1,5 +1,13 @@
 lorom
 
+; Match the bank used by the displaced graphics calls. The low-bank
+; mirrors cost extra cycles under Redux and delay the title music.
+if !redux
+    !romMirror = $800000
+else
+    !romMirror = $000000
+endif
+
 !formsOut = $7F11E0
 !nameBytes = $7F11EC
 !panelFill = $7F11EE
