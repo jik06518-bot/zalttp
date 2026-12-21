@@ -422,4 +422,5 @@ endif
 
 if !full
     incsrc "dashboard.asm"
+    incsrc "name_entry.asm"
 endif

@@ -146,6 +146,9 @@ NavigatePersianKeyboard:
     and.b #31
     sta.w $0B10
 .draw:
+if !full
+    jsl NameKeyFocus
+else
     lda.w $0B10
     and.b #7
     tax
@@ -159,6 +162,7 @@ NavigatePersianKeyboard:
     lda.b #$0C
     sta.w $0803
     stz.w $0A20
+endif
     jml NameButtonInput
 
 KeyboardCursorX:
@@ -238,10 +242,12 @@ NameButtonInput:
 .redraw:
     tya
     lsr
+if !full == 0
     cmp.w #6
     bcc .cursor
     dec
 .cursor:
+endif
     sep #$20
     sta.w $0B12
     lda.b #$2B
@@ -249,6 +255,9 @@ NameButtonInput:
     rep #$20
     ldx.w $0200
     jsr ShapeName
+if !full
+    jsl NamePreview
+else
     lda.w #$8461          ; Upper and lower halves at $6184/$61A4.
     sta.w $1002
     lda.w #$1700          ; 12 horizontal tiles per stripe.
@@ -283,6 +292,7 @@ NameButtonInput:
     bne .preview
     lda.w #$FFFF
     sta.w $103A
+endif
     sep #$20
     lda.b #1
     sta $14

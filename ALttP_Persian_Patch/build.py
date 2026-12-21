@@ -285,6 +285,11 @@ def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, 
     if dim_flashes:
         reduce_flashes(target)
     name_tiles, keyboard, forms, classes, name_stripes, dialogue_tiles = prepare_name_assets(source, FONT, encode_tiles)
+    if full:
+        from tools.name_entry import generate
+        if any(target[0x388000:0x390000]):
+            raise ValueError("Name entry overlaps another asset")
+        generate(FONT, forms, scratch)
     (scratch / "keyboard_tiles.bin").write_bytes(keyboard)
     (scratch / "name_screen.bin").write_bytes(name_stripes)
     (scratch / "name_tiles.bin").write_bytes(name_tiles)
@@ -336,7 +341,7 @@ def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, 
     if redux:
         write_skins(target, original, skins, FONT, encode_tiles, scratch, skin_pack, full)
     path.write_bytes(target)
-    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm", "quality.asm", "skins.asm", "dashboard.asm"):
+    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm", "quality.asm", "skins.asm", "dashboard.asm", "name_entry.asm"):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
     subprocess.run([asar, f"-Dfull={int(full)}", f"-Dredux={int(redux)}", f"-Dextended={int(bool(skin_pack))}",
                     str(scratch / "dialogue.asm"), str(path)], check=True)
