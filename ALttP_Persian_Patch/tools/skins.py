@@ -4,6 +4,7 @@ import struct
 
 from tools.menus import Atlas, pack_words
 from tools.palettes import bgr15
+from tools.wind import wind_skin
 from tools.skin_pack import FULL_SKINS, SOURCES, load_pack
 
 BASE = 0x260000  # $CC:8000
@@ -39,12 +40,12 @@ def recolor(palette, hair, tunic):
     return pack_words(colors)
 
 
-def write_skins(target, original, names, font, encode_tiles, scratch, pack=None):
-    limit = len(FULL_SKINS) if pack else MAX_CUSTOM
+def write_skins(target, original, names, font, encode_tiles, scratch, pack=None, full=False):
+    limit = len(FULL_SKINS) if full else MAX_CUSTOM
     if len(names) > limit:
         raise ValueError(f"At most {limit} additional player skins fit in the menu")
-    # Older builds keep four importer slots. The full edition uses all five.
-    capacity = 5 + (len(SOURCES) if pack else 0) + max(MAX_CUSTOM, len(names))
+    # The full edition adds a pixel adaptation after the five ZSPR entries.
+    capacity = 5 + (len(SOURCES) if pack else 0) + limit + int(full)
     if any(target[BASE:BASE + (capacity + 1) * 0x8000]):
         raise ValueError("Skin storage overlaps another asset")
     sheet = bytes(target[SHEET])
@@ -68,6 +69,9 @@ def write_skins(target, original, names, font, encode_tiles, scratch, pack=None)
         if not sep or not label.strip() or len(label) > 22 or any(label == s[0] for s in skins):
             raise ValueError("Use a unique short caption in --skin NAME=FILE")
         skins.append((label, *player_skin(Path(path).read_bytes(), palette)))
+    if full:
+        minish = next(item for item in skins if item[0] == SOURCES[0xD4E4336C])
+        skins.append(("نغمهٔ باد", *wind_skin(*minish[1:])))
     atlas = Atlas(0x160, font, encode_tiles)
     # The RTL shaper puts the final Latin run on the left.
     tiles = bytearray(atlas.raster("R   ظاهر   L", 8, 2, 14, inset=3, center=True))

@@ -669,5 +669,5 @@ org $C0C000
 SkinTiles:
     incbin "skin_tiles.bin"
 SkinTilesEnd:
-assert pc() <= $C0D300  ; L/R prompt and 18 streamed captions
+assert pc() <= $C0D400  ; L/R prompt and 19 streamed captions
 endif

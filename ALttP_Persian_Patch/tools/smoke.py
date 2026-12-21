@@ -246,7 +246,7 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         initial = C.string_at(address, 0x2000)
         header = 0x260F00
         count = rom[header + 4]
-        assert 5 <= count <= 9 or 13 <= count <= 18
+        assert 5 <= count <= 9 or 13 <= count <= 19
         vram = core.retro_get_memory_data(3)
         for i in range(count):
             if i:

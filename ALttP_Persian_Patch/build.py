@@ -252,7 +252,7 @@ def reduce_flashes(target):
         target[start:end] = replacement
 
 
-def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, skins=(), skin_pack=None):
+def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, skins=(), skin_pack=None, full=False):
     redux = original is not None
     if not features.check_feature("raqm"):
         raise ValueError("Pillow must be built with libraqm for Arabic shaping and Unicode BiDi")
@@ -331,7 +331,7 @@ def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, 
     (scratch / "credits_warmup.bin").write_bytes(credit_warmup(credits_first, PIXEL_FONT, encode_tiles))
     (scratch / "end_tiles.bin").write_bytes(end_art(FONT))
     if redux:
-        write_skins(target, original, skins, FONT, encode_tiles, scratch, skin_pack)
+        write_skins(target, original, skins, FONT, encode_tiles, scratch, skin_pack, full)
     path.write_bytes(target)
     for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm", "quality.asm", "skins.asm"):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
@@ -359,7 +359,7 @@ def main():
     variant.add_argument("--reduced-flashes", action="store_true", help="build the reduced-flash variant")
     variant.add_argument("--redux", type=Path, help="combine the official Link to the Past Redux.bps with Persian")
     parser.add_argument("--skin", action="append", default=[], metavar="NAME=FILE",
-                        help="add a local player ZSPR or SPR to Redux (four slots, five with --skin-pack)")
+                        help="add a local player ZSPR or SPR to Redux (repeat up to four times)")
     parser.add_argument("--skin-pack", type=Path, help="folder with the eight unpacked skin pack inputs")
     parser.add_argument("--full-skins", type=Path,
                         help="folder with five ZSPR files for the full USA patch only")
@@ -390,7 +390,7 @@ def main():
             messages[index][0] = phrase
     with tempfile.TemporaryDirectory() as temp:
         target = assemble(base, messages, args.asar, Path(temp), args.reduced_flashes,
-                          source if args.redux else None, args.skin, args.skin_pack)
+                          source if args.redux else None, args.skin, args.skin_pack, bool(args.full_skins))
     bps = patch.create(source, target)
     if patch.apply(source, bps) != target:
         raise ValueError("BPS round trip returned different ROM bytes")
