@@ -10,6 +10,7 @@
 !bits = $7F1A49
 !index = $7F1A4A
 
+incsrc "appearance.asm"
 org $808056
     jsl DashDispatch
 
@@ -20,6 +21,7 @@ DashDispatch:
     lda $10
     bne .live
     sta.l !cheats             ; clear on title/reset, outside all save records
+    jsr ValidateStyle
     bra .normal
 .live:
     cmp #$01
@@ -217,6 +219,7 @@ Dashboard:
 .valid:
     sta.l !look
     sta.l !old
+    jsr LoadDraft
     lda #0
     sta.l !row
     lda.l !cheats
@@ -264,8 +267,7 @@ Dashboard:
     beq .leave_jump
 .switch:
     sta.l !tab
-    lda.l !old
-    sta.l !look
+    jsr LoadDraft
     jmp .page
 .leave_jump:
     jmp .leave
@@ -317,38 +319,18 @@ Dashboard:
 .again:
     jmp .wait
 .skin:
-    lda.l !step
-    bmi .leave
-    lda.l !step+1
-    bit #$05
-    beq .left
-    lda.l !look
-    inc
-    cmp.l !skinCountWord
-    bcc .select
-    lda #0
-    bra .select
-.left:
-    bit #$0A
+    jsr StyleButtons
+    lda.l !saved
     beq .again
-    lda.l !look
-    bne .minus
-    lda.l !skinCountWord
-.minus:
-    dec
-.select:
-    sta.l !look
-    jsr DashPreview
-    jmp .wait
 .leave:
     jsr DashRestore
     sep #$30
     plb
     lda.l !bits
     sta.l !cheats
-    lda.l !look
-    cmp.l !old
+    lda.l !saved
     beq .input
+    lda.l !look
     sta.l !skinPref
     lda #$A5
     sta.l !skinPref+1
@@ -358,7 +340,7 @@ Dashboard:
     jsl $9BEF96
     bra .recolor
 .game:
-    jsl $9BEDF9
+    jsr StyleRefresh
 .recolor:
     sep #$30
     inc $15
@@ -456,9 +438,7 @@ DashLoad:
     lsr
     bra .got
 .model:
-    lda.l !look
-    clc
-    adc #2
+    jsr StylePage
 .got:
     sta.l !index
     lsr
@@ -498,6 +478,21 @@ DashPalette:
     stz.w $2121
     ldx.w #$2200
     stx.w $4300
+    lda.l !index
+    cmp #2
+    bcs .standard
+    lda.l !pref+8
+    and #7
+    asl
+    clc
+    adc.l !index
+    rep #$20
+    and.w #255
+    asl #6
+    clc
+    adc.w #MenuThemes
+    bra .point
+.standard:
     lda.b #DashColors>>16
     sta.w $4304
     rep #$20
@@ -506,7 +501,11 @@ DashPalette:
     asl #6
     clc
     adc.w #DashColors
+.point:
     sta.w $4302
+    sep #$20
+    lda.b #DashColors>>16
+    sta.w $4304
     sep #$20
     ldx.w #64
     stx.w $4305
@@ -516,9 +515,7 @@ DashPalette:
 
 ; One VBlank per preview. Keep the screen on throughout.
 DashPreview:
-    lda.l !look
-    clc
-    adc #2
+    jsr StylePage
     sta.l !index
     lsr
     lsr
@@ -528,12 +525,12 @@ DashPreview:
     lda.l !index
     and #3
     asl #5
-    ora #$88
+    ora #$8A
     sta.w $4303
     stz.w $4302
     ldx.w #$1801
     stx.w $4300
-    ldx.w #$7400
+    ldx.w #$7500
     stx.w $2116
     ldx.w #$0800
     stx.w $4305
@@ -581,8 +578,6 @@ DashMap:
     sta.w $420B
     rts
 
-DashColors:
-    incbin "dashboard_pal.bin"
 assert pc() <= $E0A000
 
 ; Decorate the native 24-slot menu in main time, before the stock map DMA.
@@ -652,3 +647,4 @@ DressInventory:
     rts
 DashHeader:
     incbin "inventory.bin"
+assert pc() <= $E0A000

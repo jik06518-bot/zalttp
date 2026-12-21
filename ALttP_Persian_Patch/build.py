@@ -341,7 +341,7 @@ def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, 
     if redux:
         write_skins(target, original, skins, FONT, encode_tiles, scratch, skin_pack, full)
     path.write_bytes(target)
-    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm", "quality.asm", "skins.asm", "dashboard.asm", "name_entry.asm"):
+    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm", "quality.asm", "skins.asm", "dashboard.asm", "name_entry.asm", "appearance.asm"):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
     subprocess.run([asar, f"-Dfull={int(full)}", f"-Dredux={int(redux)}", f"-Dextended={int(bool(skin_pack))}",
                     str(scratch / "dialogue.asm"), str(path)], check=True)

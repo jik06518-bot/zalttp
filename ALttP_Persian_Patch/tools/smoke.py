@@ -315,6 +315,68 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         vram = core.retro_get_memory_data(3)
         return (C.string_at(vram + 0xC000, 2048), C.string_at(vram + 0xE000, 6144))
 
+    expanded = rom[0x302000:0x30200A] == bytes([19,8,8,8,5,5,6,5,5,5])
+
+    def verify_appearance(inside):
+        state = save_state()
+        address = core.retro_get_memory_data(0)
+        backup = C.string_at(address,8192)
+        if inside:
+            advance(70)
+            ram[0xF359:0xF35C] = bytes([1,1,0])
+            tap(3,110)
+        base = video_backup()
+        tap(9)
+        tap(10)
+        assert ram[0x11A40] == 2
+        vram = core.retro_get_memory_data(3)
+        for cat,limit in enumerate(rom[0x302000:0x30200A]):
+            if cat:
+                tap(5,6)
+            assert ram[0x11A5A] == cat, (cat,ram[0x11A5A])
+            for index in range(limit):
+                assert ram[0x11A50+cat] == index, (cat,index,ram[0x11A50+cat])
+                off = 0x308000+(rom[0x30200A+cat]+index)*8192
+                assert C.string_at(vram+0xC000,2048)==rom[off+6144:off+8192],('map',cat,index)
+                assert C.string_at(vram+0xE000,4608)==rom[off:off+4608],('tiles',cat,index)
+                if index == min(limit-1,3):
+                    snapshot(f"appearance-{cat}")
+                tap(7,5)
+            assert ram[0x11A50+cat]==0
+            tap(6,6)
+        choices=bytes([18,7,7,7,4,4,5,4,4,4])
+        assert bytes(ram[0x11A50:0x11A5A])==choices
+        tap(0)
+        assert C.string_at(address,8192)==backup and base==video_backup()
+        tap(9)
+        tap(10)
+        for i in range(10):
+            if i: tap(5,6)
+            tap(6,6)
+        tap(8,25)
+        assert C.string_at(address+0x1FE4,9)==choices[1:]
+        assert C.string_at(address,0x1FE0)==backup[:0x1FE0]
+        assert C.string_at(address+0x1FE0,2)==bytes([18,165])
+        if inside:
+            assert bytes(ram[0xF359:0xF35C])==b"\1\1\0"
+            assert bytes(ram[0xC6B2:0xC6C0])==rom[0x2F5630:0x2F563E][:6]+rom[0x2F5648:0x2F5650],bytes(ram[0xC6B2:0xC6C0]).hex()
+            start=0x263000+6*0xA00+18*128
+            assert bytes(ram[0xC6E2:0xC700])==rom[start:start+30]
+            snapshot("appearance-inventory")
+        tap(9)
+        snapshot("appearance-themed")
+        tap(10)
+        assert bytes(ram[0x11A50:0x11A5A])==choices
+        tap(1)
+        assert not any(ram[0x11A50:0x11A5A])
+        tap(8,25)
+        assert C.string_at(address+0x1FE4,9)==bytes(9)
+        if inside:
+            tap(3,100)
+            assert ram[0x10]==9
+        assert core.retro_unserialize(state,len(state))
+        C.memmove(address,backup,8192)
+
     def verify_file_dashboard():
         state = save_state()
         address = core.retro_get_memory_data(0)
@@ -665,6 +727,8 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         file_heading = struct.unpack("<14H", C.string_at(file_vram + 0x6065 * 2, 28))
         assert any(0x300 <= (tile & 0x3FF) < 0x400 for tile in file_heading)
         snapshot("name-file-select")
+        if expanded:
+            verify_appearance(False)
         if graphics and rom[0x260F00:0x260F04] == b"FASK":
             if dashboard:
                 verify_file_dashboard()
@@ -719,6 +783,8 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
                 break
             advance(1, 5)  # Down
         assert ram[0x10] == 9, (word(0x20), word(0x22))
+        if expanded:
+            verify_appearance(True)
         if graphics:
             if redux:
                 if dashboard:

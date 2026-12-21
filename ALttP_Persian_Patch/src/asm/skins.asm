@@ -66,7 +66,11 @@ SkinOffset:
     lsr
     clc
     adc $01,s
+if !full
+    jsl Costume
+else
     tax
+endif
     pla
     rts
 

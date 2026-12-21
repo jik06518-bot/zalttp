@@ -221,6 +221,11 @@ def portrait(sheet):
     return im.resize((64, 96), Image.Resampling.NEAREST)
 
 
+def appearance_footer(page):
+    page.area(8,184,240,40,1)
+    page.text("بالا و پایین • تغییر بخش",8,182,240,16,12,2)
+    page.footer([("A","ثبت"),("Y","پیش‌فرض"),("B","لغو")])
+
 def skin(font, skins, i):
     page = Page(font, 2)
     d = page.draw
@@ -236,9 +241,9 @@ def skin(font, skins, i):
         return sum(((a >> s & 255) - (b >> s & 255)) ** 2 for s in (0, 8, 16))
 
     # The portrait uses ramps 2..7, so inactive tabs use the neutral ramp.
-    for i in (0, 1, 3):
-        page.area(176 - 48 * i, 8, 48, 24, 0)
-        page.text(TABS[i], 178 - 48 * i, 10, 44, 17, 14, 3)
+    for inactive in (0, 1, 3):
+        page.area(176 - 48 * inactive, 8, 48, 24, 0)
+        page.text(TABS[inactive], 178 - 48 * inactive, 10, 44, 17, 14, 3)
     page.ramps[2:] = [
         tuple(rgb[n] for n in group)
         for group in [(5, 11, 12), (5, 2, 6), (5, 2, 4), (5, 1, 4), (5, 7, 14), (5, 10, 12)]
@@ -269,7 +274,7 @@ def skin(font, skins, i):
     for k in range(len(skins)):
         x = 128 + (k - len(skins) // 2) * 10
         d.rounded_rectangle((x - 3, 173, x + 3, 177), radius=2, fill=2 if k == i else 1)
-    page.footer([("A", "تأیید"), ("B", "بازگشت")])
+    appearance_footer(page)
     return page
 
 
@@ -288,15 +293,15 @@ def dashboard(target, font, skins, scratch):
             off = maps + (cur * 32 + flags) * 2048
             target[off : off + 2048] = page.encode(common)
     # Keep header/footer indices stable across the carousel. During
-    # navigation only tiles 128..255 and map rows 5..22 need a DMA.
+    # navigation only tiles 160..287 and map rows 5..22 need a DMA.
     static = {}
     base = skin(font, skins, 0)
     base.draw.rectangle((0, 40, 255, 183), fill=0)
     base.encode(static)
-    if len(static) > 128:
+    if len(static) > 160:
         raise ValueError("Carousel footer too large")
     # Include unreachable padding in all images to ensure a stable tile offset.
-    while len(static) < 128:
+    while len(static) < 160:
         static[bytes(15) + bytes([len(static)])] = len(static)
     palettes = bytearray()
     for i, page in enumerate(
@@ -304,11 +309,35 @@ def dashboard(target, font, skins, scratch):
     ):
         atlas = common if i == 0 else (dict(static) if i >= 2 else {})
         data = page.encode(atlas)
-        if i >= 2 and len(atlas) > 256:
+        if i >= 2 and len(atlas) > 288:
             raise ValueError("Carousel preview too large")
         off = start + i * 8192
         target[off : off + 8192] = b"".join(atlas).ljust(6144, b"\0") + data
         palettes.extend(page.palette())
+    from tools.appearance import cards, AMOUNTS, THEMES
+    if any(target[0x390000:]):
+        raise ValueError("Appearance pages overlap existing data")
+    themes=bytearray()
+    for back, panel, accent in THEMES:
+        for src in (cheats(font,0,0),guide(font)):
+            src.ramps[0]=(panel,src.ramps[0][1],src.ramps[0][2])
+            src.ramps[1]=(panel,accent,src.ramps[1][2])
+            themes.extend(pack_words([color(c) for ramp in src.ramps for c in (back,*ramp)]))
+    (scratch/"themes.bin").write_bytes(themes)
+    palettes=palettes.ljust(68*64,b"\0")
+    for i,page in enumerate(cards(font)):
+        appearance_footer(page)
+        for t in (0,1,3):
+            page.area(176-48*t,8,48,24,0)
+            page.text(TABS[t],178-48*t,10,44,17,14,3)
+        atlas=dict(static)
+        data=page.encode(atlas)
+        if len(atlas)>288 or i>=56:
+            raise ValueError(f"Card {i} exceeds budget {len(atlas)}")
+        off=0x390000+i*8192
+        target[off:off+8192]=b"".join(atlas).ljust(6144,b"\0")+data
+        palettes.extend(page.palette())
+    (scratch/"categories.bin").write_bytes(bytes([19,*AMOUNTS,2]+[68+sum(AMOUNTS[:i]) for i in range(9)]))
     (scratch / "dashboard_pal.bin").write_bytes(palettes)
 
 
