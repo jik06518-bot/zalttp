@@ -68,7 +68,11 @@ UploadFileMenuTiles:
 if !redux
     lda.w #SkinTiles
     ldx.w #$7B00
+if !extended
+    ldy.w #$0100        ; Static L/R prompt, caption streams separately.
+else
     ldy.w #SkinTilesEnd-SkinTiles
+endif
     jsr UploadFileGraphics
 endif
     plp
@@ -665,5 +669,5 @@ org $C0C000
 SkinTiles:
     incbin "skin_tiles.bin"
 SkinTilesEnd:
-assert pc() <= $C0CA00
+assert pc() <= $C0D200
 endif

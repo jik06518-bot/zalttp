@@ -251,7 +251,7 @@ def reduce_flashes(target):
         target[start:end] = replacement
 
 
-def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, skins=()):
+def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, skins=(), skin_pack=None):
     redux = original is not None
     if not features.check_feature("raqm"):
         raise ValueError("Pillow must be built with libraqm for Arabic shaping and Unicode BiDi")
@@ -330,11 +330,11 @@ def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, 
     (scratch / "credits_warmup.bin").write_bytes(credit_warmup(credits_first, PIXEL_FONT, encode_tiles))
     (scratch / "end_tiles.bin").write_bytes(end_art(FONT))
     if redux:
-        write_skins(target, original, skins, FONT, encode_tiles, scratch)
+        write_skins(target, original, skins, FONT, encode_tiles, scratch, skin_pack)
     path.write_bytes(target)
     for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm", "quality.asm", "skins.asm"):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
-    subprocess.run([asar, f"-Dredux={int(redux)}",
+    subprocess.run([asar, f"-Dredux={int(redux)}", f"-Dextended={int(bool(skin_pack))}",
                     str(scratch / "dialogue.asm"), str(path)], check=True)
     target = path.read_bytes()
     if redux:
@@ -359,9 +359,10 @@ def main():
     variant.add_argument("--redux", type=Path, help="combine the official Link to the Past Redux.bps with Persian")
     parser.add_argument("--skin", action="append", default=[], metavar="NAME=FILE",
                         help="add a local player ZSPR or SPR to Redux (repeat up to four times)")
+    parser.add_argument("--skin-pack", type=Path, help="folder with the eight unpacked skin pack inputs")
     args = parser.parse_args()
-    if args.skin and not args.redux:
-        parser.error("--skin requires --redux")
+    if (args.skin or args.skin_pack) and not args.redux:
+        parser.error("Skin options require --redux")
     source = load_rom(args.rom)
     messages = {int(k): v for k, v in json.loads(
         (ROOT / "translation/dialogue.json").read_text(encoding="utf-8")).items()}
@@ -373,14 +374,14 @@ def main():
         if hashlib.sha256(redux_patch).hexdigest() != REDUX_SHA256:
             parser.error("Expected the supported Link to the Past Redux.bps (see README)")
         base = patch.apply(source, redux_patch)
-        name = "Redux"
+        name = "Redux_Skins" if args.skin_pack else "Redux"
         # Redux awards Wisdom in the blue dungeon and Power in the red one.
         for index, phrase in ((90, "آویز خرد را به دست آوردی!"), (91, "آویز قدرت را به دست آوردی!"),
                               (131, "آویز خرد را گرفتی!"), (132, "آویز قدرت را گرفتی!")):
             messages[index][0] = phrase
     with tempfile.TemporaryDirectory() as temp:
         target = assemble(base, messages, args.asar, Path(temp), args.reduced_flashes,
-                          source if args.redux else None, args.skin)
+                          source if args.redux else None, args.skin, args.skin_pack)
     bps = patch.create(source, target)
     if patch.apply(source, bps) != target:
         raise ValueError("BPS round trip returned different ROM bytes")
@@ -392,7 +393,16 @@ def main():
         overlay = patch.create(base, target)
         if patch.apply(base, overlay) != target:
             raise ValueError("Redux overlay round trip failed")
-        (args.output / "ALttP_Persian_for_Redux.bps").write_bytes(overlay)
+        (args.output / f"ALttP_Persian_for_{name}.bps").write_bytes(overlay)
+    if args.skin_pack and not args.skin:
+        previous = ROOT / "dist/ALttP_Persian_Redux.bps"
+        if previous.exists():
+            old = patch.apply(source, previous.read_bytes())
+            if crc32(old) == 0x72D4DCC0:
+                upgrade = patch.create(old, target)
+                if patch.apply(old, upgrade) != target:
+                    raise ValueError("Skin upgrade round trip failed")
+                (args.output / "ALttP_Persian_5_to_13.bps").write_bytes(upgrade)
     print(f"{len(messages)}/{MESSAGE_COUNT} dialogue slots patched. BPS reapplied byte-for-byte.")
     print(f"Output ROM CRC32: {crc32(target):08x}")
 

@@ -246,13 +246,16 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         initial = C.string_at(address, 0x2000)
         header = 0x260F00
         count = rom[header + 4]
-        assert 5 <= count <= 9
+        assert 5 <= count <= 9 or 13 <= count <= 17
         vram = core.retro_get_memory_data(3)
         for i in range(count):
             if i:
                 tap(11, 15)
             assert (ram[0x10], ram[0x11]) == (1, 5)
-            assert vram_word(0x6313) == 0x1970 + 16 * i
+            tile = 0x170 if count >= 13 else 0x170 + 16 * i
+            assert vram_word(0x6313) == 0x1800 + tile
+            label = 0x204100 + i * 256
+            assert C.string_at(vram + 2 * (0x7000 + tile * 8), 256) == rom[label:label + 256], i
             palette = 0x261000 + i * 128
             assert bytes(ram[0xC402:0xC420]) == rom[palette:palette + 30], i
             bank = (rom[header + 6 + i] & 0x7F) * 0x8000

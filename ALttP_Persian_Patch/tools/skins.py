@@ -4,9 +4,10 @@ import struct
 
 from tools.menus import Atlas, pack_words
 from tools.palettes import bgr15
+from tools.skin_pack import SOURCES, load_pack
 
 BASE = 0x260000  # $CC:8000
-MAX_SKINS = 9
+MAX_CUSTOM = 4
 SHEET = slice(0x80000, 0x87000)
 ARMOR = slice(0xDD308, 0xDD380)
 GLOVES = slice(0xDEDF5, 0xDEDF9)
@@ -38,8 +39,9 @@ def recolor(palette, hair, tunic):
     return pack_words(colors)
 
 
-def write_skins(target, original, names, font, encode_tiles, scratch):
-    if any(target[BASE:BASE + (MAX_SKINS + 1) * 0x8000]):
+def write_skins(target, original, names, font, encode_tiles, scratch, pack=None):
+    capacity = 5 + (len(SOURCES) if pack else 0) + MAX_CUSTOM
+    if any(target[BASE:BASE + (capacity + 1) * 0x8000]):
         raise ValueError("Skin storage overlaps another asset")
     sheet = bytes(target[SHEET])
     palette = bytes(target[ARMOR] + target[GLOVES])
@@ -53,7 +55,11 @@ def write_skins(target, original, names, font, encode_tiles, scratch):
         ("شب", sheet, recolor(palette, [(15, 18, 28), (24, 27, 31)],
                              [(7, 6, 16), (13, 9, 24), (4, 3, 9), (21, 16, 30)])),
     ]
-    if len(names) > MAX_SKINS - len(skins):
+    if pack:
+        for label, image in load_pack(pack, original, target):
+            skins.append((label, image[SHEET], image[ARMOR] + image[GLOVES]))
+    builtin = len(skins)
+    if len(names) > MAX_CUSTOM:
         raise ValueError("At most four additional player skins fit in the menu")
     for spec in names:
         label, sep, path = spec.partition("=")
@@ -76,7 +82,7 @@ def write_skins(target, original, names, font, encode_tiles, scratch):
         tiles.extend(atlas.raster(label, 8, 2, 14, inset=2, center=True))
     # Reserve four labeled slots for the browser importer. Only populated
     # slots are reachable, including when loading an older battery save.
-    for i in range(len(skins), MAX_SKINS):
-        label = "دلخواه " + "۱۲۳۴"[i - 5]
+    for i in range(len(skins), capacity):
+        label = "دلخواه " + "۱۲۳۴"[i - builtin]
         tiles.extend(atlas.raster(label, 8, 2, 14, inset=2, center=True))
     (scratch / "skin_tiles.bin").write_bytes(tiles)

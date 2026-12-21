@@ -19,10 +19,10 @@ small{color:#b8cada;display:block}bdi{font-family:monospace}
 </style>
 <header>زلدای فارسی &nbsp; / &nbsp; Redux</header>
 <h1>انتخاب ظاهر بازیکن</h1>
-<p>تا چهار طرح دلخواه به پنج ظاهر بازی اضافه کن. همهٔ فایل‌ها روی دستگاه خودت پردازش می‌شوند. پس از نصب، در صفحهٔ انتخاب فایل با L و R ظاهر را عوض کن.</p>
+<p>تا چهار طرح دلخواه به نسخهٔ ۵ یا ۱۳ ظاهری اضافه کن. همهٔ فایل‌ها روی دستگاه خودت پردازش می‌شوند. پس از نصب، در صفحهٔ انتخاب فایل با L و R ظاهر را عوض کن.</p>
 <form>
 <fieldset><legend>۱. رام فارسی دارای انتخاب‌گر</legend>
-<p>فایل چهار مگابایتی بدون هدر با <bdi>CRC32 72D4DCC0</bdi> را انتخاب کن.</p>
+<p>فایل چهار مگابایتی بدون هدر با <bdi>CRC32 72D4DCC0</bdi> یا <bdi>0D3585AE</bdi> را انتخاب کن.</p>
 <input type="file" id="base" aria-label="رام فارسی" accept=".sfc,.smc" required>
 </fieldset>
 <fieldset><legend>۲. طرح‌های دلخواه</legend>
@@ -180,8 +180,9 @@ $("form").onsubmit=async e=>{
   const file=$("#base").files[0];
   check(file.size===4194304,"اندازهٔ رام باید دقیقاً چهار مگابایت باشد.");
   const src=new Uint8Array(await file.arrayBuffer());
-  check(crc(src)===0x72d4dcc0,"این نسخه سازگار نیست. از رام فارسی Redux با کد مرحلهٔ اول استفاده کن.");
-  const dst=src.slice();let i=5;
+  const id=crc(src), builtin=src[0x260f04];
+  check(id===0x72d4dcc0||id===0x0d3585ae,"این نسخه سازگار نیست. از رام فارسی Redux با کد مرحلهٔ اول استفاده کن.");
+  const dst=src.slice();let i=builtin;
   for(const row of document.querySelectorAll(".row")){
    const [input,caption]=row.querySelectorAll("input"),f=input.files[0];
    if(!f)continue;
@@ -194,7 +195,7 @@ $("form").onsubmit=async e=>{
    if(caption.value.trim())dst.set(label(caption.value.trim()),0x204000+(i+1)*256);
    i++;
   }
-  check(i>5,"حداقل یک فایل ظاهر انتخاب کن.");
+  check(i>builtin,"حداقل یک فایل ظاهر انتخاب کن.");
   dst[0x260f04]=i;
   const view=new DataView(dst.buffer);
   view.setUint32(0x7fdc,0x0000ffff,true);

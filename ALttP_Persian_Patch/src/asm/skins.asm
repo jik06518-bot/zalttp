@@ -164,10 +164,33 @@ SkinPicker:
     tax
 .draw:
     ; Append a BG3 label to the native file-list transfer.
+if !extended
+    ; Reuse sixteen BG3 tiles for every caption. A single 256-byte stripe
+    ; follows the four tilemap rows, leaving the legacy name font intact.
+    txa
+    xba
+    tax
+    lda.w #$807B
+    sta.w $114E
+    lda.w #$FF00
+    sta.w $1150
+    ldy.w #0
+.caption:
+    lda.l SkinTiles+$0100,x
+    sta.w $1152,y
+    inx
+    inx
+    iny
+    iny
+    cpy.w #$0100
+    bcc .caption
+    lda.w #$1970
+else
     txa
     asl #4
     clc
     adc.w #$1970
+endif
     sta $04
     lda.w #$D362
     sta.w $10FE
@@ -216,7 +239,11 @@ SkinPicker:
     sta.w $0A80
     sep #$30
     lda.b #$FF
+if !extended
+    sta.w $1252
+else
     sta.w $114E
+endif
     ldy.b #2
     lda $F6
     rtl
