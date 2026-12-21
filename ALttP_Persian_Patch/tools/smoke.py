@@ -240,6 +240,96 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
             assert (ram[0x202], ram[0x303]) == expected, "L/R did not equip the displayed item"
         assert core.retro_unserialize(state, len(state))
 
+    dashboard = rom[0x56:0x5A] == bytes.fromhex("220080e0")
+
+    def video_backup():
+        vram = core.retro_get_memory_data(3)
+        return (C.string_at(vram + 0xC000, 2048), C.string_at(vram + 0xE000, 6144))
+
+    def verify_file_dashboard():
+        state = save_state()
+        address = core.retro_get_memory_data(0)
+        before = C.string_at(address, 8192)
+        original = video_backup()
+        tap(9, 12)  # X
+        assert bytes(ram[0x11A40:0x11A42]) == bytes([1, 0])
+        assert ram[0x11A49] == 0
+        snapshot("dashboard-file")
+        for i in range(5):
+            tap(8, 4)
+            assert ram[0x11A49] == (2 << i) - 1
+            tap(5, 4)
+        assert not ram[0x11A41]
+        tap(4, 4)
+        assert ram[0x11A41] == 4
+        snapshot("dashboard-toggles")
+        tap(0, 15)
+        assert original == video_backup(), "File-list VRAM shifted on dashboard return"
+        after = C.string_at(address, 8192)
+        assert after == before[:0x1FE2] + bytes([31]) + before[0x1FE3:]
+        tap(9)
+        tap(1)  # Y clears all five
+        tap(10)
+        tap(6)
+        assert ram[0x11A42] == 18
+        tap(0)
+        assert C.string_at(address, 8192) == before, "B applied an unconfirmed skin"
+        assert core.retro_unserialize(state, len(state))
+
+    def verify_game_dashboard():
+        state = save_state()
+        advance(70)
+        ram[0xF340], ram[0x202] = 1, 1
+        ram[0xF370], ram[0xF371] = 3, 4
+        tap(3, 110)
+        assert (ram[0x10], ram[0x11], ram[0x200]) == (14, 1, 4)
+        original = video_backup()
+        tap(10)
+        for i in range(5):
+            tap(8, 4)
+            tap(5, 4)
+        tap(10)
+        for i in range(19):
+            assert (ram[0x11A40], ram[0x11A42]) == (2, i)
+            vram = core.retro_get_memory_data(3)
+            off = 0x308000 + (i + 2) * 8192
+            assert C.string_at(vram + 0xC000, 2048) == rom[off+6144:off+8192]
+            assert C.string_at(vram + 0xE000, 4096) == rom[off:off+4096]
+            if i in (0, 6, 15, 18):
+                snapshot(f"dashboard-skin-{i}")
+            tap(7, 5)
+        tap(6, 5)
+        tap(8, 16)
+        assert original == video_backup(), "Pause VRAM changed after preview"
+        assert ram[0x202] == 1
+        tap(3, 100)
+        offset = 0x261000 + 18 * 128
+        assert bytes(ram[0xC6E2:0xC700]) == rom[offset:offset+30]
+        ram[0xF36D], ram[0xF36E], ram[0x373] = 4, 1, 60
+        ram[0xF360:0xF364] = bytes(4)
+        ram[0xF343], ram[0xF377] = 0, 0
+        advance(15)
+        assert ram[0xF36D] == ram[0xF36C] and ram[0xF36E] == 128
+        assert word(0xF360) == word(0xF362) == 999
+        assert (ram[0xF343], ram[0xF377]) == (35, 70)
+        snapshot("dashboard-hud")
+        tap(3, 100)
+        tap(11)
+        assert ram[0x11A40] == 3
+        snapshot("dashboard-guide")
+        tap(0)
+        tap(9)
+        assert ram[0x11A49] == 31
+        tap(1)
+        tap(0)
+        tap(3, 110)
+        ram[0xF36D], ram[0xF36E] = 10, 14
+        ram[0xF360:0xF364] = bytes(4)
+        ram[0xF343], ram[0xF377] = 1, 1
+        advance(12)
+        assert (ram[0xF36D], ram[0xF36E], word(0xF360), ram[0xF343], ram[0xF377]) == (10, 14, 0, 1, 1)
+        assert core.retro_unserialize(state, len(state))
+
     def verify_skins():
         state = save_state()
         address = core.retro_get_memory_data(0)
@@ -305,6 +395,11 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         tap(3, 110)
         assert ram[0x202] == 0 and word(0x13EC) == 0x2592
         snapshot("redux-empty")
+        if dashboard:
+            tap(9)
+            assert ram[0x11A40] == 1
+            tap(0)
+            assert ram[0x200] == 3
         verify_redux_caption()
         tap(3, 110)
         tap(2, 110)  # A save dialogue reuses some of the menu graphics.
@@ -496,6 +591,8 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         assert any(0x300 <= (tile & 0x3FF) < 0x400 for tile in file_heading)
         snapshot("name-file-select")
         if graphics and rom[0x260F00:0x260F04] == b"FASK":
+            if dashboard:
+                verify_file_dashboard()
             verify_skins()
         clean_slot = C.string_at(sram, 0x500)
         tap(8, 360)
@@ -549,6 +646,8 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         assert ram[0x10] == 9, (word(0x20), word(0x22))
         if graphics:
             if redux:
+                if dashboard:
+                    verify_game_dashboard()
                 verify_redux_reopen()
                 verify_redux_inventory()
             verify_shoulder_items()

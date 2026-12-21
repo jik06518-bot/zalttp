@@ -68,20 +68,26 @@ DashDispatch:
     beq .normal
     jsr DashRefill
 .normal:
-    plp
-    jsl $8080B5
     lda $10
     cmp #$0E
-    bne .done
+    bne .stock
     lda $11
     cmp #1
-    bne .done
+    bne .stock
+    plp
+    jsl $8080B5
     lda $17
     cmp #1
+    bne .done
+    lda.w $0116
+    cmp #$22
     bne .done
     jsr DressInventory
 .done:
     rtl
+.stock:
+    plp
+    jml $8080B5
 
 DashRefill:
     ; Refresh only when the value actually changes. Do not write SRAM
