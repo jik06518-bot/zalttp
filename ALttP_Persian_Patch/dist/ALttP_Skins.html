@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob:">
+<title>کارگاه ظاهر بازیکن | زلدای فارسی Redux</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:4vh 18px 40px;background:#0a1522;color:#f6f5ec;max-width:730px;font:16px/1.9 Tahoma,Arial,sans-serif}
+header{color:#78e4c8;display:flex;align-items:center;gap:12px}header:before{content:"";height:12px;width:12px;background:#f4c059;transform:rotate(45deg)}
+h1{font-size:clamp(24px,5vw,34px);line-height:1.6;margin:14px 0}p{color:#c2d0dd;margin:8px 0 20px}
+fieldset{margin:18px 0;padding:13px 18px 20px;background:#112338;border:1px solid #34516b;border-radius:14px}
+legend{color:#ffd17a;font-weight:bold}input,button{font:inherit;border:1px solid #48647a;border-radius:8px;padding:8px 12px;color:inherit;background:#0b1929;width:100%}
+input[type=file]{direction:ltr;font-size:14px}input::file-selector-button{border:none;background:#284c62;color:white;padding:7px 12px;border-radius:5px;margin-right:12px}
+.row{display:grid;grid-template-columns:25px minmax(0,2fr) minmax(90px,1fr);align-items:center;gap:9px;margin:10px 0}
+button{background:#7ce1c4;color:#092535;cursor:pointer;font-weight:bold;border:none;padding:11px}
+button:hover{background:#9df4db}button:disabled{opacity:.5}output{display:block;white-space:pre-line;color:#86edd2;margin:14px 0}output.error{color:#ffac91}
+small{color:#b8cada;display:block}bdi{font-family:monospace}
+@media(max-width:520px){.row{grid-template-columns:25px minmax(0,1fr)}.row input:last-child{grid-column:2}}
+</style>
+<header>زلدای فارسی &nbsp; / &nbsp; Redux</header>
+<h1>انتخاب ظاهر بازیکن</h1>
+<p>تا چهار طرح دلخواه به پنج ظاهر بازی اضافه کن. همهٔ فایل‌ها روی دستگاه خودت پردازش می‌شوند. پس از نصب، در صفحهٔ انتخاب فایل با L و R ظاهر را عوض کن.</p>
+<form>
+<fieldset><legend>۱. رام فارسی دارای انتخاب‌گر</legend>
+<p>فایل چهار مگابایتی بدون هدر با <bdi>CRC32 72D4DCC0</bdi> را انتخاب کن.</p>
+<input type="file" id="base" aria-label="رام فارسی" accept=".sfc,.smc" required>
+</fieldset>
+<fieldset><legend>۲. طرح‌های دلخواه</legend>
+<small>هر ردیف یک فایل بازیکن ZSPR یا SPR و یک نام کوتاه اختیاری می‌گیرد. ترتیب ردیف‌ها همان ترتیب منو است.</small>
+<details><summary>وارد کردن ظاهر از IPS یا BPS</summary>
+<p>فقط برای پچ‌های بازیکن مخصوص نسخهٔ آمریکایی ۱٫۰ بدون هدر. رام اصلی را در این کادر و پچ را در یک ردیف زیر انتخاب کن. ابزار فقط تصویر بازیکن و جدول رنگ‌های استاندارد را برمی‌دارد. پچ‌های تغییردهندهٔ موتور، جایگاه گرافیک یا شخصیت‌های همراه مناسب نیستند. IPS نسخهٔ ورودی را کنترل نمی‌کند.</p>
+<input id="usa" type="file" accept=".sfc,.smc" aria-label="رام اصلی آمریکا بدون هدر">
+</details>
+<div id="slots"></div>
+</fieldset>
+<button>ساخت و دانلود پچ BPS</button>
+<output role="status" aria-live="polite"></output>
+<small>خروجی را یک بار روی همان رام فارسی مرحلهٔ اول اعمال کن. برای تغییر طرح‌ها دوباره از فایل مرحلهٔ اول شروع کن. پچ‌های کامل بازی و ظاهر شخصیت‌های همراه در این ابزار پشتیبانی نمی‌شوند.</small>
+</form>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const nums="۱۲۳۴";
+for(const n of nums){
+ const el=document.createElement("div");el.className="row";
+  el.innerHTML='<span>'+n+'</span><input type="file" aria-label="فایل '+n+'" accept=".zspr,.spr,.ips,.bps"><input placeholder="دلخواه '+n+'" aria-label="نام '+n+'" maxlength="18" autocomplete="off">';
+ $("#slots").append(el);
+}
+function check(ok,message){if(!ok)throw new Error(message)}
+const table=Uint32Array.from({length:256},(_,i)=>{
+ for(let j=0;j<8;j++)i=(i>>>1)^((i&1)?0xedb88320:0);
+ return i;
+});
+function crc(data){
+ let v=-1;
+ for(const b of data)v=table[(v^b)&255]^(v>>>8);
+ return (v^-1)>>>0;
+}
+function patch(src,dst){
+ const a=[66,80,83,49];
+ function u32(n){for(let i=0;i<32;i+=8)a.push((n>>>i)&255)}
+ function number(n){while(n>=128){a.push(n&127);n=(n>>>7)-1}a.push(n|128)}
+ number(src.length);number(dst.length);number(0);
+ for(let i=0;i<src.length;){
+  const equal=src[i]===dst[i];let j=i+1;
+  while(j<src.length&&(src[j]===dst[j])===equal)j++;
+  number((j-i-1)*4+(equal?0:1));
+  if(!equal)for(let k=i;k<j;k++)a.push(dst[k]);
+  i=j;
+ }
+ u32(crc(src));u32(crc(dst));u32(crc(a));
+ return new Uint8Array(a);
+}
+function applyIPS(src,d){
+ const bad="ساختار IPS معتبر نیست یا اندازهٔ رام را تغییر می‌دهد.";
+ const dst=src.slice();let at=5;
+ function read(n){
+  check(at+n<=d.length,bad);
+  let v=0;while(n--)v=v*256+d[at++];return v;
+ }
+ for(;;){
+  const pos=read(3);
+  if(pos===0x454f46)break;
+  const len=read(2);
+  if(len){
+   check(pos+len<=dst.length&&at+len<=d.length,bad);
+   dst.set(d.subarray(at,at+len),pos);at+=len;
+  }else{
+   const count=read(2);
+   check(count&&pos+count<=dst.length,bad);
+   dst.fill(read(1),pos,pos+count);
+  }
+ }
+ check(at===d.length||(at+3===d.length&&read(3)===dst.length),bad);
+ return dst;
+}
+function applyBPS(src,d){
+ const bad="پچ BPS خراب است یا برای رام اصلی بدون هدر ساخته نشده است.";
+ const end=d.length-12,v=new DataView(d.buffer);
+ check(end>=7&&crc(d.subarray(0,end+8))===v.getUint32(end+8,true)&&crc(src)===v.getUint32(end,true),bad);
+ let at=4;
+ function number(){
+  let n=0,k=1;
+  for(;;){
+   check(at<end&&k<=2**28,bad);
+   const b=d[at++];n+=(b&127)*k;if(b&128)return n;
+   k*=128;n+=k;
+  }
+ }
+ check(number()===src.length&&number()===src.length,bad);
+ const meta=number();at+=meta;
+ const dst=new Uint8Array(src.length),relative=[0,0,0,0];
+ let pos=0;
+ while(at<end){
+  const cmd=number(),mode=cmd%4,len=Math.floor(cmd/4)+1;
+  check(pos+len<=dst.length,bad);
+  if(mode===0)dst.set(src.subarray(pos,pos+len),pos);
+  else if(mode===1){
+   check(at+len<=end,bad);dst.set(d.subarray(at,at+len),pos);at+=len;
+  }else{
+   const delta=number();
+   let ref=relative[mode]+(delta%2?-1:1)*Math.floor(delta/2);
+   check(ref>=0&&(mode===2?ref+len<=src.length:ref<pos),bad);
+   const bytes=mode===2?src:dst;
+   for(let j=0;j<len;j++)dst[pos+j]=bytes[ref+j];
+   relative[mode]=ref+len;
+  }
+  pos+=len;
+ }
+ check(pos===dst.length&&v.getUint32(end+4,true)===crc(dst),bad);
+ return dst;
+}
+async function extract(d,filename){
+ if(/\.(ips|bps)$/i.test(filename)){
+  const original=$("#usa").files[0];
+  const msg="برای IPS یا BPS، رام اصلی آمریکا بدون هدر را در قسمت وارد کردن ظاهر انتخاب کن.";
+  check(original&&original.size===1048576,msg);
+  const clean=new Uint8Array(await original.arrayBuffer());
+  check(crc(clean)===0x777aac2f,msg);
+  const magic=String.fromCharCode(...d.slice(0,5));
+  check(magic==="PATCH"||magic.startsWith("BPS1"),"فرمت پچ شناخته نشد.");
+  const changed=magic==="PATCH"?applyIPS(clean,d):applyBPS(clean,d);
+  const art=changed.slice(0x80000,0x87000);
+  const palette=a=>new Uint8Array([...a.slice(0xdd308,0xdd380),...a.slice(0xdedf5,0xdedf9)]);
+  const pal=palette(changed),before=palette(clean);
+  check(art.some((b,i)=>b!==clean[0x80000+i])||pal.some((b,i)=>b!==before[i]),"پچ در محل استاندارد ظاهر بازیکن تغییری ندارد.");
+  return [art,pal];
+ }
+ const msg="فایل بازیکن معتبر نیست. نوع و اندازهٔ فایل را بررسی کن.";
+ if(String.fromCharCode(...d.slice(0,4))==="ZSPR"){
+  check(d.length>=29&&d[4]===1,msg);
+  const view=new DataView(d.buffer),w=n=>view.getUint16(n,true),l=n=>view.getUint32(n,true);
+  const p=l(9),c=l(15),size=w(19);
+  check(w(21)===1&&w(13)===0x7000&&p>=29&&p+0x7000<=d.length,msg);
+  check(!size||([120,124].includes(size)&&c>=29&&c+size<=d.length&&(c+size<=p||p+0x7000<=c)),msg);
+  return [d.slice(p,p+0x7000),d.slice(c,c+size)];
+ }
+ check([0x7000,0x7078,0x707c].includes(d.length),msg);
+ return [d.slice(0,0x7000),d.slice(0x7000)];
+}
+function label(name){
+ const scratch=document.createElement("canvas");scratch.width=64;scratch.height=16;
+ const g=scratch.getContext("2d");g.direction="rtl";g.textAlign="center";
+ for(let n=14;n>=9;n--){
+  g.font=n+"px Tahoma,Arial,sans-serif";
+  const m=g.measureText(name),h=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;
+  if(m.width>61||h>16)continue;
+  g.fillText(name,32,Math.floor((16-h)/2)+m.actualBoundingBoxAscent);
+  const a=g.getImageData(0,0,64,16).data,tiles=new Uint8Array(256);
+  for(let y=0;y<16;y++)for(let x=0;x<64;x++)
+   if(a[(64*y+x)*4+3]>93)tiles[((y>>3)*8+(x>>3))*16+(y%8)*2+1]|=128>>(x%8);
+  if(tiles.some(v=>v))return tiles;
+ }
+ throw new Error("نام طرح را کوتاه‌تر کن.");
+}
+$("form").onsubmit=async e=>{
+ e.preventDefault();
+ const out=$("output");out.className="";out.textContent="در حال بررسی فایل‌ها…";$("button").disabled=true;
+ try{
+  const file=$("#base").files[0];
+  check(file.size===4194304,"اندازهٔ رام باید دقیقاً چهار مگابایت باشد.");
+  const src=new Uint8Array(await file.arrayBuffer());
+  check(crc(src)===0x72d4dcc0,"این نسخه سازگار نیست. از رام فارسی Redux با کد مرحلهٔ اول استفاده کن.");
+  const dst=src.slice();let i=5;
+  for(const row of document.querySelectorAll(".row")){
+   const [input,caption]=row.querySelectorAll("input"),f=input.files[0];
+   if(!f)continue;
+   check(f.size<=4194304,"فایل طرح بیش از حد بزرگ است.");
+   const [art,pal]=await extract(new Uint8Array(await f.arrayBuffer()),f.name);
+   const bank=0xcd+i;
+   dst[0x260f06+i]=bank;dst.set(art,(bank&127)*32768);
+   dst.set(src.slice(0x261000,0x26107c),0x261000+i*128);
+   dst.set(pal,0x261000+i*128);
+   if(caption.value.trim())dst.set(label(caption.value.trim()),0x204000+(i+1)*256);
+   i++;
+  }
+  check(i>5,"حداقل یک فایل ظاهر انتخاب کن.");
+  dst[0x260f04]=i;
+  const view=new DataView(dst.buffer);
+  view.setUint32(0x7fdc,0x0000ffff,true);
+  const sum=dst.reduce((s,b)=>s+b,0)&65535;
+  view.setUint16(0x7fdc,sum^65535,true);view.setUint16(0x7fde,sum,true);
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([patch(src,dst)],{type:"application/octet-stream"}));
+  a.download="ALttP_My_Skins.bps";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  out.textContent="پچ ساخته شد. تعداد ظاهرها "+i.toLocaleString("fa-IR")+"\nCRC32 "+crc(dst).toString(16).padStart(8,"0").toUpperCase();
+ }catch(err){out.className="error";out.textContent=err.message}
+ finally{$("button").disabled=false}
+};
+</script>
+</html>

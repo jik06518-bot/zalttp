@@ -9,7 +9,7 @@
 | ![Lamp caption on a clean navy panel](redux/redux-reopen-1.png) | ![Life label remains visible at top left](redux/game-over-fa.png) |
 
 Both Floating IPS installation paths produced the same 4 MiB ROM, CRC32
-`2599DAFA`, SHA-256 `a17facc99d10749c0269507a911c23b5974720fa7fb788c0db7131a440589eb5`.
+`72D4DCC0`, SHA-256 `1022fe34f8c0d8fea416379516dfaab723de6e7365db9d73e3200f19b8fc5bff`.
 Rebuilding the standard and reduced-flash BPS files reproduced their previous bytes.
 
 - Snes9x compared the visible pixels of all 24 item captions with their
@@ -25,6 +25,18 @@ Rebuilding the standard and reduced-flash BPS files reproduced their previous by
   original USA release has different startup timing.
 - These checks use scripted inputs and selected game states. Continuous
   play through the whole game, hardware and external MSU-1 audio remain untested.
+
+### Player skins
+
+Snes9x checked the file-select caption, player tiles and palette for each
+built-in look, loaded a save with each selection and cycled in both directions.
+Only the two preference bytes changed in SRAM. Rebooting with that SRAM
+restored the selection. The browser importer ran in headless Chromium with
+four local test inputs (ZSPR, SPR, IPS and BPS) derived from the provided
+game and Redux graphics. Floating IPS applied its output and Snes9x
+cycled through all nine entries. The four imports matched their source
+player data. An unrelated byte in the test patches stayed unchanged.
+These fixtures do not establish compatibility with specific third-party mods.
 
 ## Earlier standard builds
 

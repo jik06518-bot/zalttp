@@ -1,5 +1,7 @@
 # پیش‌نمایش فارسی افسانهٔ زلدا برای SNES
 
+در نسخهٔ فارسی Redux با دکمه‌های **L و R** در صفحهٔ انتخاب فایل بین پنج ظاهر جابه‌جا شو. [راهنمای انتخاب ظاهر و فهرست منابع](docs/skins-fa.md) · [ابزار آفلاین افزودن چهار طرح](dist/ALttP_Skins.zip)
+
 این پچ برای نسخهٔ آمریکایی ۱٫۰ بازی ساخته شده است. ۳۸۲ رکورد
 گفت‌وگو، گزینه‌های ذخیره و خروج، منوهای انتخاب فایل، کپی، حذف و
 توقف و متن‌های تصویری فارسی شده‌اند. ورود نام فارسی و نمایش آن
@@ -32,7 +34,7 @@ B حرف آخر را پاک می‌کند، X فاصله می‌گذارد و St
 برای نسخهٔ آزمایشی ترکیبی، [پچ فارسی همراه Redux برای رام اصلی](dist/ALttP_Persian_Redux.bps)
 با CRC32 ورودی `777AAC2F` یا [فارسی‌ساز مخصوص رام Redux](dist/ALttP_Persian_for_Redux.bps)
 با CRC32 ورودی `F609EE73` را انتخاب کنید. فقط یکی از این دو را نصب کنید.
-خروجی هر دو مسیر یکسان است و CRC32 آن `2599DAFA` است.
+خروجی هر دو مسیر یکسان است و CRC32 آن `72D4DCC0` است.
 [تصاویر و گزارش آزمون](docs/test-report.md#redux) · [راهنمای ادامه](docs/continue-fa.md)
 
 برای نسخهٔ استاندارد یا کم‌چشمک، پچ مربوط را با Floating IPS روی ROM اصلیِ بدون هدر کپی‌کننده اعمال کنید.
@@ -78,7 +80,7 @@ For the combined edition, supply the original USA ROM and add
 [supported upstream release](CREDITS.md). Apply only one output patch.
 `ALttP_Persian_Redux.bps` takes the original USA image and
 `ALttP_Persian_for_Redux.bps` takes the English Redux image (CRC32
-`F609EE73`). Both produce CRC32 `2599DAFA`.
+`F609EE73`). Both produce CRC32 `72D4DCC0`.
 
 [بررسی فایل ترجمهٔ ارسالی](docs/translation-review-fa.md)
 
