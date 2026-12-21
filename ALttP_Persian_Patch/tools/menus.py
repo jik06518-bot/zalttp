@@ -88,10 +88,14 @@ FILE_LABELS = [
 ]
 
 
-def patch_file_labels(target, font_path, encode_tiles):
+def patch_file_labels(target, font_path, encode_tiles, full=False):
     atlas = Atlas(FILE_TILE_BASE, font_path, encode_tiles)
     for upper, lower, width, text in FILE_LABELS:
         values = atlas.line(text, width, 2, 0x1800, blank=0x18A9)
+        if full and upper == 0x8CE2A8:
+            hint = atlas.line("چیت X", 6, 2, 0x1800, font_size=12, blank=0x18A9)
+            for y in range(2):
+                values[14*y:14*y+6] = hint[6*y:6*y+6]
         for row, address in enumerate((upper, lower)):
             start = pc(address)
             if int.from_bytes(target[start + 2:start + 4], "big") != 2 * width - 1:

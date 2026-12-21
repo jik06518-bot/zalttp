@@ -291,7 +291,7 @@ def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, 
     (scratch / "name_dialogue_tiles.bin").write_bytes(dialogue_tiles)
     (scratch / "name_forms.bin").write_bytes(forms)
     (scratch / "name_classes.bin").write_bytes(classes)
-    file_tiles, file_digits = patch_file_labels(target, FONT, encode_tiles)
+    file_tiles, file_digits = patch_file_labels(target, FONT, encode_tiles, full)
     (scratch / "file_tiles.bin").write_bytes(file_tiles)
     (scratch / "file_digits.bin").write_bytes(file_digits)
     pause_tiles, pause_titles, pause_items = patch_pause_labels(target, FONT, encode_tiles, redux)
@@ -302,6 +302,9 @@ def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, 
         digits = bytes(b ^ a for a, b in zip(counters[::2], counters[1::2]))
         colon = bytes([0, 24, 24, 0, 0, 24, 24, 0])
         pause_tiles += bytes(v for mask in digits + colon for v in (mask ^ 255, 255))
+    if full:
+        from tools.dashboard import inventory
+        pause_tiles = inventory(FONT, pause_tiles, scratch)
     (scratch / "pause_tiles.bin").write_bytes(pause_tiles)
     (scratch / "pause_titles.bin").write_bytes(pause_titles)
     (scratch / "pause_items.bin").write_bytes(pause_items)
@@ -333,9 +336,9 @@ def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, 
     if redux:
         write_skins(target, original, skins, FONT, encode_tiles, scratch, skin_pack, full)
     path.write_bytes(target)
-    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm", "quality.asm", "skins.asm"):
+    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm", "quality.asm", "skins.asm", "dashboard.asm"):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
-    subprocess.run([asar, f"-Dredux={int(redux)}", f"-Dextended={int(bool(skin_pack))}",
+    subprocess.run([asar, f"-Dfull={int(full)}", f"-Dredux={int(redux)}", f"-Dextended={int(bool(skin_pack))}",
                     str(scratch / "dialogue.asm"), str(path)], check=True)
     target = path.read_bytes()
     if redux:

@@ -72,6 +72,8 @@ def write_skins(target, original, names, font, encode_tiles, scratch, pack=None,
     if full:
         minish = next(item for item in skins if item[0] == SOURCES[0xD4E4336C])
         skins.append(("نغمهٔ باد", *wind_skin(*minish[1:])))
+        from tools.dashboard import dashboard
+        dashboard(target, font, skins, scratch)
     atlas = Atlas(0x160, font, encode_tiles)
     # The RTL shaper puts the final Latin run on the left.
     tiles = bytearray(atlas.raster("R   ظاهر   L", 8, 2, 14, inset=3, center=True))

@@ -419,3 +419,7 @@ incsrc "quality.asm"
 if !redux
     incsrc "skins.asm"
 endif
+
+if !full
+    incsrc "dashboard.asm"
+endif
