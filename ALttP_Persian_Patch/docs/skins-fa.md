@@ -1,4 +1,6 @@
-# انتخاب ظاهر در زلدای فارسی Redux
+# انتخاب ظاهر در نسخهٔ پنج‌ظاهری زلدای فارسی Redux
+
+**[نسخهٔ ۱۳ ظاهری Redux و پچ ارتقا](skin-pack-fa.md)** · [۳۹ اسپرایت لینک و مدل سه‌بعدی](link-sprites-fa.md)
 
 در صفحهٔ «انتخاب فایل»، پیش از ورود به بازی، **L** یا **R** را بزن. نام و تصویر پایین صفحه عوض می‌شوند. هر سه فایل بازی از یک انتخاب استفاده می‌کنند. برای شروع، مثل قبل فایل را با A انتخاب کن. داخل بازی L و R ابزار را عوض می‌کنند.
 
@@ -18,14 +20,14 @@
 
 ## وضعیت منابع
 
-این جدول فهرست منابع است. فایل‌های شخص ثالث زیر به بستهٔ دانلودی اضافه نشده‌اند. شماره‌های RHDN در [نمایهٔ عمومی](https://github.com/nan720/RHDN/blob/main/data/hacks.json) پیدا شدند. دسترسی مستقیم به صفحات RHDN در محیط ساخت مسدود بود و سازگاری تک‌تک این آرشیوها آزموده نشده است.
+این جدول فهرست منابع است. فایل‌های شخص ثالث زیر به نسخهٔ پنج‌ظاهری اضافه نشده‌اند. شماره‌های RHDN در [نمایهٔ عمومی](https://github.com/nan720/RHDN/blob/main/data/hacks.json) پیدا شدند. دسترسی مستقیم به صفحات RHDN در محیط ساخت مسدود بود و سازگاری تک‌تک این آرشیوها آزموده نشده است.
 
 | نام | وضعیت |
 |---|---|
 | [A Link to the Past DX](https://www.romhacking.net/hacks/2234/) | طبق [توضیحات Redux](https://github.com/ShadowOne333/A-Link-to-the-Past-Redux/blob/10d39d9f4454bb0d45a8ae720955f424d9f0c7ca/ReadMe.md#changelog) قابلیت‌های DX در نسخهٔ پایه حضور دارند. پچ جداگانه لازم نیست. |
 | [Pretty Redux](https://www.romhacking.net/hacks/3647/) | آرشیو `ALTTPrettyRedux2.7.rar` از KonaXKona. برای ادغام باید تغییرات آن نسبت به نسخهٔ پایه بررسی شوند. |
 | [ReLink](https://www.romhacking.net/hacks/4394/) | آرشیو `ALTTP_ReLink.zip` از NimSauce. هم‌پوشانی کد و گرافیک بررسی نشده است. |
-| [Art Accurate Link & Zelda](https://www.romhacking.net/hacks/6777/) | از KeKeffect. تغییر شخصیت همراه به سازگارسازی جداگانه نیاز دارد. |
+| [Art Accurate Link & Zelda](https://www.romhacking.net/hacks/6777/) | از KeKeffect. طرح همراه در نسخهٔ ۱۳ ظاهری فعال است. |
 | [Link’s Pink Be Gone](https://www.romhacking.net/hacks/961/) | از Vacent. در ظاهر پیش‌فرض Redux موی لینک طلایی است. گزینهٔ کلاسیک موی صورتی را برمی‌گرداند. |
 | [Minish Cap Link](https://www.romhacking.net/hacks/3888/) | از ghillie. در [فهرست ZSPR](https://github.com/miketrethewey/alttpr-collection/blob/f15a520a4c05cd4588581f0e033aaab77ef19324/snes/zelda3/link/sheets/minishcaplink.3.zspr) نیز طرحی با همین نام وجود دارد. یکسان بودن دو طرح تأیید نشده است. |
 | [Minish Cap Zelda](https://www.romhacking.net/hacks/3906/) | از Ninjagamer. فایل `Zelda3_Minish_Zelda_(Gender_F).zip` در نمایه ثبت شده است. |
