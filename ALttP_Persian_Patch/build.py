@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFont, features
 
 from tools import patch
 from tools.skins import write_skins
+from tools.skin_pack import full_skin_specs
 from tools.script import MESSAGE_COUNT, iter_messages
 from tools.persian_names import prepare_name_assets, NAME_TOKEN
 from tools.menus import patch_file_labels, patch_pause_labels, pc
@@ -358,9 +359,15 @@ def main():
     variant.add_argument("--reduced-flashes", action="store_true", help="build the reduced-flash variant")
     variant.add_argument("--redux", type=Path, help="combine the official Link to the Past Redux.bps with Persian")
     parser.add_argument("--skin", action="append", default=[], metavar="NAME=FILE",
-                        help="add a local player ZSPR or SPR to Redux (repeat up to four times)")
+                        help="add a local player ZSPR or SPR to Redux (four slots, five with --skin-pack)")
     parser.add_argument("--skin-pack", type=Path, help="folder with the eight unpacked skin pack inputs")
+    parser.add_argument("--full-skins", type=Path,
+                        help="folder with five ZSPR files for the full USA patch only")
     args = parser.parse_args()
+    if args.full_skins:
+        if not args.skin_pack or args.skin:
+            parser.error("--full-skins requires --skin-pack and cannot be combined with --skin")
+        args.skin = full_skin_specs(args.full_skins)
     if (args.skin or args.skin_pack) and not args.redux:
         parser.error("Skin options require --redux")
     source = load_rom(args.rom)
@@ -375,6 +382,8 @@ def main():
             parser.error("Expected the supported Link to the Past Redux.bps (see README)")
         base = patch.apply(source, redux_patch)
         name = "Redux_Skins" if args.skin_pack else "Redux"
+        if args.full_skins:
+            name = "Full"
         # Redux awards Wisdom in the blue dungeon and Power in the red one.
         for index, phrase in ((90, "آویز خرد را به دست آوردی!"), (91, "آویز قدرت را به دست آوردی!"),
                               (131, "آویز خرد را گرفتی!"), (132, "آویز قدرت را گرفتی!")):
@@ -389,7 +398,7 @@ def main():
     (ROOT / "build/test.sfc").write_bytes(target)
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / f"ALttP_Persian_{name}.bps").write_bytes(bps)
-    if args.redux:
+    if args.redux and not args.full_skins:
         overlay = patch.create(base, target)
         if patch.apply(base, overlay) != target:
             raise ValueError("Redux overlay round trip failed")

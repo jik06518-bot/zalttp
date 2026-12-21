@@ -15,6 +15,27 @@ SOURCES = {
 }
 
 
+# Fixed order keeps saved selections stable across builds and file renames.
+FULL_SKINS = {
+    0xD8D8F28A: "قهرمان بیداری",
+    0x94D23BF2: "طرح نو",
+    0xBAC888E0: "نفس وحش",
+    0x67779A56: "ایزد خشم",
+    0x70356A27: "لینک تاریک",
+}
+
+
+def full_skin_specs(directory):
+    files = {}
+    for path in directory.rglob("*"):
+        if path.suffix.lower() == ".zspr" and path.is_file() and path.stat().st_size < 65536:
+            files[crc32(path.read_bytes())] = path
+    missing = [name for key, name in FULL_SKINS.items() if key not in files]
+    if missing:
+        raise ValueError("Missing or changed ZSPR: " + ", ".join(missing))
+    return [f"{name}={files[key]}" for key, name in FULL_SKINS.items()]
+
+
 def read_ips(clean, data):
     # These specific hacks include 2 MiB expansions and unrelated changes.
     # Decode into a temporary image and never copy code or whole banks out.

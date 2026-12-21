@@ -4,7 +4,7 @@ import struct
 
 from tools.menus import Atlas, pack_words
 from tools.palettes import bgr15
-from tools.skin_pack import SOURCES, load_pack
+from tools.skin_pack import FULL_SKINS, SOURCES, load_pack
 
 BASE = 0x260000  # $CC:8000
 MAX_CUSTOM = 4
@@ -40,7 +40,11 @@ def recolor(palette, hair, tunic):
 
 
 def write_skins(target, original, names, font, encode_tiles, scratch, pack=None):
-    capacity = 5 + (len(SOURCES) if pack else 0) + MAX_CUSTOM
+    limit = len(FULL_SKINS) if pack else MAX_CUSTOM
+    if len(names) > limit:
+        raise ValueError(f"At most {limit} additional player skins fit in the menu")
+    # Older builds keep four importer slots. The full edition uses all five.
+    capacity = 5 + (len(SOURCES) if pack else 0) + max(MAX_CUSTOM, len(names))
     if any(target[BASE:BASE + (capacity + 1) * 0x8000]):
         raise ValueError("Skin storage overlaps another asset")
     sheet = bytes(target[SHEET])
@@ -59,8 +63,6 @@ def write_skins(target, original, names, font, encode_tiles, scratch, pack=None)
         for label, image in load_pack(pack, original, target):
             skins.append((label, image[SHEET], image[ARMOR] + image[GLOVES]))
     builtin = len(skins)
-    if len(names) > MAX_CUSTOM:
-        raise ValueError("At most four additional player skins fit in the menu")
     for spec in names:
         label, sep, path = spec.partition("=")
         if not sep or not label.strip() or len(label) > 22 or any(label == s[0] for s in skins):
