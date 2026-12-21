@@ -65,6 +65,12 @@ UploadFileMenuTiles:
     ldx.w #$77B8
     ldy.w #48
     jsr UploadFileGraphics
+if !redux
+    lda.w #SkinTiles
+    ldx.w #$7B00
+    ldy.w #SkinTilesEnd-SkinTiles
+    jsr UploadFileGraphics
+endif
     plp
     jml $1BEF96|!romMirror ; File-picker palette upload.
 
@@ -654,3 +660,10 @@ FileDigitTiles:
 NameScreenStripes:
     incbin "name_screen.bin"
 assert pc() <= $C0B000
+if !redux
+org $C0C000
+SkinTiles:
+    incbin "skin_tiles.bin"
+SkinTilesEnd:
+assert pc() <= $C0CA00
+endif

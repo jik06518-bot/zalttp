@@ -15,6 +15,7 @@ from zlib import crc32
 from PIL import Image, ImageDraw, ImageFont, features
 
 from tools import patch
+from tools.skins import write_skins
 from tools.script import MESSAGE_COUNT, iter_messages
 from tools.persian_names import prepare_name_assets, NAME_TOKEN
 from tools.menus import patch_file_labels, patch_pause_labels, pc
@@ -250,7 +251,8 @@ def reduce_flashes(target):
         target[start:end] = replacement
 
 
-def assemble(source, messages, asar, scratch, dim_flashes=False, redux=False):
+def assemble(source, messages, asar, scratch, dim_flashes=False, original=None, skins=()):
+    redux = original is not None
     if not features.check_feature("raqm"):
         raise ValueError("Pillow must be built with libraqm for Arabic shaping and Unicode BiDi")
     font = ImageFont.truetype(str(FONT), BODY_SIZE)
@@ -327,10 +329,13 @@ def assemble(source, messages, asar, scratch, dim_flashes=False, redux=False):
     (scratch / "credits_roll_last.bin").write_bytes(credits_last)
     (scratch / "credits_warmup.bin").write_bytes(credit_warmup(credits_first, PIXEL_FONT, encode_tiles))
     (scratch / "end_tiles.bin").write_bytes(end_art(FONT))
+    if redux:
+        write_skins(target, original, skins, FONT, encode_tiles, scratch)
     path.write_bytes(target)
-    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm", "quality.asm"):
+    for name in ("dialogue.asm", "hud.asm", "names.asm", "menus.asm", "screens.asm", "quality.asm", "skins.asm"):
         shutil.copyfile(ROOT / "src/asm" / name, scratch / name)
-    subprocess.run([asar, f"-Dredux={int(redux)}", str(scratch / "dialogue.asm"), str(path)], check=True)
+    subprocess.run([asar, f"-Dredux={int(redux)}",
+                    str(scratch / "dialogue.asm"), str(path)], check=True)
     target = path.read_bytes()
     if redux:
         expected = source[0x108000:0x108004] + title_map + source[0x108804:0x148000]
@@ -352,7 +357,11 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--reduced-flashes", action="store_true", help="build the reduced-flash variant")
     variant.add_argument("--redux", type=Path, help="combine the official Link to the Past Redux.bps with Persian")
+    parser.add_argument("--skin", action="append", default=[], metavar="NAME=FILE",
+                        help="add a local player ZSPR or SPR to Redux (repeat up to four times)")
     args = parser.parse_args()
+    if args.skin and not args.redux:
+        parser.error("--skin requires --redux")
     source = load_rom(args.rom)
     messages = {int(k): v for k, v in json.loads(
         (ROOT / "translation/dialogue.json").read_text(encoding="utf-8")).items()}
@@ -370,7 +379,8 @@ def main():
                               (131, "آویز خرد را گرفتی!"), (132, "آویز قدرت را گرفتی!")):
             messages[index][0] = phrase
     with tempfile.TemporaryDirectory() as temp:
-        target = assemble(base, messages, args.asar, Path(temp), args.reduced_flashes, bool(args.redux))
+        target = assemble(base, messages, args.asar, Path(temp), args.reduced_flashes,
+                          source if args.redux else None, args.skin)
     bps = patch.create(source, target)
     if patch.apply(source, bps) != target:
         raise ValueError("BPS round trip returned different ROM bytes")

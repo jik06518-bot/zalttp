@@ -24,7 +24,7 @@ class Atlas:
         self.opaque = opaque
         self.first_slots = first_slots
 
-    def raster(self, text, cols, rows, font_size=11, inset=0):
+    def raster(self, text, cols, rows, font_size=11, inset=0, center=False):
         image = Image.new("L", (cols * 8, rows * 8))
         font = ImageFont.truetype(str(self.font_path), font_size)
         draw = ImageDraw.Draw(image)
@@ -38,9 +38,10 @@ class Atlas:
             if width > image.width - 2 * inset or height > image.height:
                 if font_size <= 6:
                     raise ValueError(f"Menu label does not fit: {text!r}")
-                return self.raster(text, cols, rows, font_size - 1, inset)
+                return self.raster(text, cols, rows, font_size - 1, inset, center)
             # Put ascenders, descenders and dots inside the label's tile bounds.
-            draw.text((image.width - inset - right, (image.height - height) // 2 - top), text, 255, **params)
+            x = (image.width - width) // 2 - left if center else image.width - inset - right
+            draw.text((x, (image.height - height) // 2 - top), text, 255, **params)
         tiles = self.encode_tiles(image, 99, shadow=False)
         if self.opaque:
             # Match the inventory's native tiles: color 2 for lettering

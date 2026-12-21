@@ -416,3 +416,6 @@ incsrc "menus.asm"
 incsrc "screens.asm"
 
 incsrc "quality.asm"
+if !redux
+    incsrc "skins.asm"
+endif

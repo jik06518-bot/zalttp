@@ -240,6 +240,39 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
             assert (ram[0x202], ram[0x303]) == expected, "L/R did not equip the displayed item"
         assert core.retro_unserialize(state, len(state))
 
+    def verify_skins():
+        state = save_state()
+        address = core.retro_get_memory_data(0)
+        initial = C.string_at(address, 0x2000)
+        header = 0x260F00
+        count = rom[header + 4]
+        assert 5 <= count <= 9
+        vram = core.retro_get_memory_data(3)
+        for i in range(count):
+            if i:
+                tap(11, 15)
+            assert (ram[0x10], ram[0x11]) == (1, 5)
+            assert vram_word(0x6313) == 0x1970 + 16 * i
+            palette = 0x261000 + i * 128
+            assert bytes(ram[0xC402:0xC420]) == rom[palette:palette + 30], i
+            bank = (rom[header + 6 + i] & 0x7F) * 0x8000
+            for entry, dest in ((0xACC, 0x4000), (0xACE, 0x4100), (0xAD0, 0x4020), (0xAD2, 0x4120)):
+                start = bank + (word(entry) & 0x7FFF)
+                assert C.string_at(vram + 2 * dest, 64) == rom[start:start + 64], (i, hex(entry))
+            snapshot(f"skin-{i}")
+            selected = save_state()
+            tap(8, 360)
+            assert word(0x1CF0) == 31
+            assert bytes(ram[0xC6E2:0xC700]) == rom[palette:palette + 30], ("armor", i)
+            snapshot(f"skin-room-{i}")
+            assert core.retro_unserialize(selected, len(selected))
+        for key, index in ((11, 0), (10, count - 1), (11, 0)):
+            tap(key, 15)
+            assert C.string_at(address + 0x1FE0, 2) == bytes((index, 0xA5))
+        after = C.string_at(address, 0x2000)
+        assert initial[:0x1FE0] == after[:0x1FE0] and initial[0x1FE2:] == after[0x1FE2:]
+        assert core.retro_unserialize(state, len(state))
+
     def verify_redux_caption(address=None):
         # Check the frame itself. The original regression left a red strip
         # from the last dialogue even though the inventory cursor worked.
@@ -459,6 +492,8 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         file_heading = struct.unpack("<14H", C.string_at(file_vram + 0x6065 * 2, 28))
         assert any(0x300 <= (tile & 0x3FF) < 0x400 for tile in file_heading)
         snapshot("name-file-select")
+        if graphics and rom[0x260F00:0x260F04] == b"FASK":
+            verify_skins()
         clean_slot = C.string_at(sram, 0x500)
         tap(8, 360)
         assert word(0x1CF0) == 31, "Opening telepathy did not load"
