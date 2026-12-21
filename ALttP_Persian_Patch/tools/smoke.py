@@ -110,6 +110,75 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         assert core.retro_serialize(state, len(state))
         return state
 
+    entry = rom[0x65928:0x6592C] == bytes.fromhex("5c0080f1")
+
+    def verify_keyboard(length=0):
+        """Reconstruct the expected BG3 map independently of the stripe writer."""
+        if not entry:
+            return
+        data = rom[0x389000:0x38DA48]
+        vram = core.retro_get_memory_data(3)
+        assert C.string_at(vram + 0xF800, 0x800) + C.string_at(vram, 0x2000) == data[:0x2800]
+        expected = bytearray(data[0x2800:0x3000])
+        assert ram[0x0B12] == length
+        for row in range(3):
+            # One selected key, even at the horizontal and vertical wrap.
+            for x, y, selected in ((28, 10, False), (((ram[0xB10]-1) % 8)*4, 10+ram[0xB15]*3, True)):
+                for dx in range(4):
+                    pos = 2 * ((y+row)*32+x+dx) + 1
+                    expected[pos] = (expected[pos] & ~4) | (4 if selected else 0)
+            if length:
+                start = 2 * ((5+row)*32+3)
+                meter = 0x4040 + length*64 + row*16 + 4
+                expected[start:start+12] = data[meter:meter+12]
+                for i in range(6):
+                    glyph = 0x4200 + 16 * word(0x111E0+2*i) + 4*row
+                    pos = 2 * ((5+row)*32+25-2*i)
+                    expected[pos:pos+4] = data[glyph:glyph+4]
+        assert C.string_at(vram + 0xC000, 2048) == expected, "Unexpected tile on name page"
+
+    def verify_keyboard_skins():
+        # Skin captions used to replace both the heading and blank key tiles.
+        initial = save_state()
+        address = core.retro_get_memory_data(0)
+        backup = C.string_at(address, 0x2000)
+        reference = None
+        for skin in range(rom[0x260F04]):
+            if skin:
+                tap(11, 15)
+            selected = save_state()
+            tap(8, 80)
+            assert (ram[0x10], ram[0x11]) == (4, 3)
+            verify_keyboard()
+            data, width, height, pitch = image
+            pixels = Image.frombytes("RGB", (width, height), data, "raw", "BGR;16", pitch).tobytes()
+            if reference is None:
+                reference = pixels
+            assert pixels == reference, ("Skin affected keyboard", skin)
+            assert core.retro_unserialize(selected, len(selected))
+        assert core.retro_unserialize(initial, len(initial))
+        C.memmove(address, backup, len(backup))
+
+    def verify_keys():
+        state = save_state()
+        slot = core.retro_get_memory_data(0) + 0x3D9
+        tap(9)  # No leading space
+        tap(3)  # No empty name
+        assert (ram[0x10], ram[0x11]) == (4, 3)
+        verify_keyboard()
+        for row in range(4):
+            for col in range(8):
+                assert (ram[0xB15], -ram[0xB10] % 8) == (row, col)
+                tap(8, 4)
+                assert C.string_at(slot, 2) == bytes([row*8+col, 1])
+                verify_keyboard(1)
+                tap(0, 4)
+                verify_keyboard()
+                tap(6, 4)
+            tap(5, 4)
+        verify_keyboard()
+        assert core.retro_unserialize(state, len(state))
+
     def verify_room_ui():
         state = save_state()
         for dark, message, filename in (
@@ -565,9 +634,14 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         advance(1160)
         tap(3, 85)  # Start
         assert (ram[0x10], ram[0x11]) == (1, 5), "File selection did not load"
+        if graphics and entry:
+            verify_keyboard_skins()
         tap(8, 80)  # A
         assert (ram[0x10], ram[0x11]) == (4, 3), "Name entry did not load"
+        verify_keyboard()
         snapshot("name-keyboard")
+        if entry:
+            verify_keys()
         # From alef, move left to beh and type «باب». Then delete the
         # last letter and add peh. SRAM keeps the logical letter order.
         tap(6, 25)
@@ -583,6 +657,7 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         sram = core.retro_get_memory_data(0)
         assert sram
         assert C.string_at(sram + 0x3D9, 8) == bytes.fromhex("010100010201a900")
+        verify_keyboard(3)
         snapshot("name-live")
         tap(3, 90)
         assert (ram[0x10], ram[0x11]) == (1, 5), "File creation did not return"
@@ -730,9 +805,11 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         # Exercise the six-letter limit and backspace on an empty field.
         for _ in range(7):
             tap(8)
+        verify_keyboard(6)
         assert C.string_at(sram + 0x8D9, 12) == b"\x00\x01" * 6
         for _ in range(7):
             tap(0)
+        verify_keyboard(0)
         assert C.string_at(sram + 0x8D9, 12) == b"\xA9\x00" * 6
 
         # Large keyboard glyphs must stay distinct in both the picker and a name.
@@ -741,9 +818,12 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         tap(9)            # Space
         choose_key(1, 27)  # Zheh
         assert C.string_at(sram + 0x8D9, 10) == bytes.fromhex("1901020120010d01a900")
-        top = vram_word(0x618F)
-        bottom = vram_word(0x61AF)
-        assert 0x1A00 < top < 0x1A80 and bottom == top+0x80
+        if entry:
+            verify_keyboard(4)
+        else:
+            top = vram_word(0x618F)
+            bottom = vram_word(0x61AF)
+            assert 0x1A00 < top < 0x1A80 and bottom == top+0x80
         snapshot("name-gaf-and-dots")
         for _ in range(4):
             tap(0)
@@ -755,6 +835,7 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         assert C.string_at(sram + 0x8D9, 10) == bytes.fromhex("1a0100011a011e01a900")
         assert word(0x111EC) == 6, "Lam–alef should consume one display cell"
         assert [word(0x111E0 + 2 * i) for i in range(6)] == [115, 95, 108, 0, 0, 0]
+        verify_keyboard(4)
         snapshot("name-ligature")
         tap(3, 100)
         assert (ram[0x10], ram[0x11]) == (1, 5), "Second name did not save"
