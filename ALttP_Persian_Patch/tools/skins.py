@@ -72,6 +72,18 @@ def write_skins(target, original, names, font, encode_tiles, scratch, pack=None,
     if full:
         minish = next(item for item in skins if item[0] == SOURCES[0xD4E4336C])
         skins.append(("نغمهٔ باد", *wind_skin(*minish[1:])))
+        # Original community figures from the CC BY-SA collection, after
+        # the nineteen published indices. Keep all existing SRAM IDs stable.
+        from zlib import crc32
+        for label, name, expected in [
+            ("آدمک","stick_man.1",0x3F25026D),
+            ("باب","bob.2",0xF9877673),
+            ("سواچی","swatchy.2",0xB92A8A12),
+        ]:
+            data=(Path(__file__).resolve().parents[1]/"assets/characters"/(name+".zspr")).read_bytes()
+            if crc32(data)!=expected:
+                raise ValueError(f"Incorrect community sprite {name}")
+            skins.append((label,*player_skin(data,palette)))
         from tools.dashboard import dashboard
         from tools.appearance import palettes
         palettes(target, original, skins)
@@ -83,7 +95,9 @@ def write_skins(target, original, names, font, encode_tiles, scratch, pack=None,
     target[BASE + 0xF00:BASE + 0xF06] = b"FASK" + struct.pack("<H", len(skins))
     for i, (label, art, colors) in enumerate(skins):
         if art not in banks:
-            start = BASE + len(banks) * 0x8000
+            start = (0x2e8000+(i-19)*0x8000) if full and i>=19 else BASE + len(banks) * 0x8000
+            if any(target[start:start+len(art)]):
+                raise ValueError("Player art overlaps existing data")
             target[start:start + len(art)] = art
             banks[art] = 0x80 | (start >> 15)
         target[BASE + 0xF06 + i] = banks[art]

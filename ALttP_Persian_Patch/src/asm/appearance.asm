@@ -178,7 +178,7 @@ StyleRefresh:
     sta.w $C500,y
     dey
     dey
-    bpl .hud
+    bne .hud
     plb
     sep #$30
     rts
@@ -208,6 +208,7 @@ org $9BEF7D
     nop
 org $8ED741
     jsl GearRead
+    rts
 org $E0D400
 SwordArt:
     lda.l !pref+1
@@ -221,6 +222,10 @@ SwordArt:
     rtl
 .stock:
     lda.l $7EF359
+    and.w #255
+    cmp.w #5
+    bcc .end
+    lda.w #0
     clc
     rtl
 ShieldArt:
@@ -240,10 +245,21 @@ ShieldArt:
 GearRead:
     sta $00
     jsl StyleBank
+    ; Replace the complete short copy loop. The stock backward branch
+    ; would otherwise land inside the long call at D741.
+.loop:
     lda [$00]
+    sta.l $7EC300,x
+    sta.l $7EC500,x
+    inc $00
+    inc $00
+    inx
+    inx
+    dey
+    bpl .loop
     rtl
 
-; A16. Mirrors occupy D8..DE, each at the same low word as the 1B
+; A16. Mirrors occupy D8..DC, each at the same low word as the 1B
 ; palette. Leave everything outside the known table intervals in bank 1B.
 StyleBank:
     lda $00
@@ -286,6 +302,21 @@ StyleBank:
 .bank:
     and.w #7
     beq .stock
+    cmp.w #6
+    bcc .mirror
+    ; Last two sword/shield rows share D8:9000. DD..DF hold characters.
+    sec
+    sbc.w #6
+    asl #6
+    clc
+    adc $00
+    sec
+    sbc.w #$4630
+    sta $00
+    lda.w #$D8
+    sta $02
+    rtl
+.mirror:
     clc
     adc.w #$D7
     sta $02
@@ -338,5 +369,40 @@ Costume:
     tax
     rtl
 OutfitOffsets:
-    dd $2000,$2A00,$3400,$3E00,$4800,$5200,$5C00
+    dd $2000,$2B00,$3600,$4100,$4C00,$5700,$6200
 assert pc() <= $E0E000
+
+; File slots keep their own level. Only the four-byte palette loads change.
+org $9BF086
+    jsl FileSwordColor
+    nop #3
+org $9BF0AE
+    jsl FileShieldColor
+    nop #3
+org $E0E000
+FileSwordColor:
+    lda.l !pref+1
+    jsr FileGearColor
+    sta.l $7EC432,x
+    rtl
+FileShieldColor:
+    lda.l !pref+2
+    jsr FileGearColor
+    sta.l $7EC438,x
+    rtl
+FileGearColor:
+    phx
+    and.w #7
+    asl #6
+    pha
+    tya
+    clc
+    adc $01,s
+    tax
+    pla
+    lda.l $E0E100-$0418,x
+    plx
+    rts
+assert pc() <= $E0E100
+org $E0E100
+    incbin "filegear.bin"

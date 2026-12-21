@@ -480,7 +480,22 @@ DashPalette:
     stx.w $4300
     lda.l !index
     cmp #2
+    bcc .menu
+    cmp #24
     bcs .standard
+    lda.l !draft+3
+    asl #5
+    clc
+    adc.l !look
+    rep #$20
+    and.w #255
+    asl #6
+    ora.w #$8000
+    sta.w $4302
+    sep #$20
+    lda #$D9
+    bra .bank
+.menu:
     lda.l !pref+8
     and #7
     asl
@@ -493,8 +508,6 @@ DashPalette:
     adc.w #MenuThemes
     bra .point
 .standard:
-    lda.b #DashColors>>16
-    sta.w $4304
     rep #$20
     lda.l !index
     and.w #$FF
@@ -505,8 +518,8 @@ DashPalette:
     sta.w $4302
     sep #$20
     lda.b #DashColors>>16
+.bank:
     sta.w $4304
-    sep #$20
     ldx.w #64
     stx.w $4305
     lda #1

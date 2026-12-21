@@ -51,6 +51,7 @@ def palettes(target,original,skins):
     for n in range(1,8):
         def put(addr,data):
             pos=pc(((0xd7+n)<<16)|addr)
+            if n>=6: pos=0x2c1000+(n-6)*64+addr-0xd630
             target[pos:pos+len(data)]=data
         for addr,count in [(0xd630,3),(0xd648,4)]:
             size=2*count
@@ -74,7 +75,7 @@ def palettes(target,original,skins):
                     val=rows[0][k]
                     light=sum((val>>s)&31 for s in (0,5,10))/93
                     out[k]=sum(min(31,round(c*(0.32+0.87*light)))<<(5*j) for j,c in enumerate(hue))
-            loc=0x263000+(n-1)*0xa00+i*128
+            loc=0x263000+(n-1)*0xb00+i*128
             target[loc:loc+120]=pack_words(out)*3+colors[90:120]
         def grade(address,count,delta):
             vals=struct.unpack_from(f'<{count}H',target,pc(address))

@@ -315,14 +315,18 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         vram = core.retro_get_memory_data(3)
         return (C.string_at(vram + 0xC000, 2048), C.string_at(vram + 0xE000, 6144))
 
-    expanded = rom[0x302000:0x30200A] == bytes([19,8,8,8,5,5,6,5,5,5])
+    expanded = rom[0x302000:0x30200A] == bytes([22,8,8,8,5,5,6,5,5,5])
+
+    cosmetic_sram = None
 
     def verify_appearance(inside):
+        nonlocal cosmetic_sram
         state = save_state()
         address = core.retro_get_memory_data(0)
         backup = C.string_at(address,8192)
         if inside:
             advance(70)
+            ram[0xF3C5]=2 # Story progress enables the native sword input.
             ram[0xF359:0xF35C] = bytes([1,1,0])
             tap(3,110)
         base = video_backup()
@@ -344,7 +348,7 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
                 tap(7,5)
             assert ram[0x11A50+cat]==0
             tap(6,6)
-        choices=bytes([18,7,7,7,4,4,5,4,4,4])
+        choices=bytes([21,7,7,7,4,4,5,4,4,4])
         assert bytes(ram[0x11A50:0x11A5A])==choices
         tap(0)
         assert C.string_at(address,8192)==backup and base==video_backup()
@@ -356,13 +360,24 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         tap(8,25)
         assert C.string_at(address+0x1FE4,9)==choices[1:]
         assert C.string_at(address,0x1FE0)==backup[:0x1FE0]
-        assert C.string_at(address+0x1FE0,2)==bytes([18,165])
+        assert C.string_at(address+0x1FE0,2)==bytes([21,165])
         if inside:
             assert bytes(ram[0xF359:0xF35C])==b"\1\1\0"
-            assert bytes(ram[0xC6B2:0xC6C0])==rom[0x2F5630:0x2F563E][:6]+rom[0x2F5648:0x2F5650],bytes(ram[0xC6B2:0xC6C0]).hex()
-            start=0x263000+6*0xA00+18*128
+            assert bytes(ram[0xC6B2:0xC6C0])==rom[0x2C1040:0x2C1046]+rom[0x2C1058:0x2C1060],bytes(ram[0xC6B2:0xC6C0]).hex()
+            start=0x263000+6*0xB00+21*128
             assert bytes(ram[0xC6E2:0xC700])==rom[start:start+30]
             snapshot("appearance-inventory")
+            # Confirm that the new art is usable in an actual swing. The
+            # fixture has a level-one sword and shield, no upgraded armor.
+            selected=save_state()
+            tap(3,100)
+            advance(6,0)
+            assert ram[0x3C], "No sword swing"
+            snapshot("appearance-swing")
+            assert bytes(ram[0xF359:0xF35C])==bytes([1,1,0])
+            assert core.retro_unserialize(selected,len(selected))
+        else:
+            cosmetic_sram=C.string_at(address,8192)
         tap(9)
         snapshot("appearance-themed")
         tap(10)
@@ -402,7 +417,7 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         tap(1)  # Y clears all five
         tap(10)
         tap(6)
-        assert ram[0x11A42] == 18
+        assert ram[0x11A42] == rom[0x260F04] - 1
         tap(0)
         assert C.string_at(address, 8192) == before, "B applied an unconfirmed skin"
         assert core.retro_unserialize(state, len(state))
@@ -420,13 +435,13 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
             tap(8, 4)
             tap(5, 4)
         tap(10)
-        for i in range(19):
+        for i in range(rom[0x260F04]):
             assert (ram[0x11A40], ram[0x11A42]) == (2, i)
             vram = core.retro_get_memory_data(3)
             off = 0x308000 + (i + 2) * 8192
             assert C.string_at(vram + 0xC000, 2048) == rom[off+6144:off+8192]
             assert C.string_at(vram + 0xE000, 4096) == rom[off:off+4096]
-            if i in (0, 6, 15, 18):
+            if i in (0, 6, 15, 18, 19, 20, 21):
                 snapshot(f"dashboard-skin-{i}")
             tap(7, 5)
         tap(6, 5)
@@ -434,7 +449,7 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         assert original == video_backup(), "Pause VRAM changed after preview"
         assert ram[0x202] == 1
         tap(3, 100)
-        offset = 0x261000 + 18 * 128
+        offset = 0x261000 + (rom[0x260F04] - 1) * 128
         assert bytes(ram[0xC6E2:0xC700]) == rom[offset:offset+30]
         ram[0xF36D], ram[0xF36E], ram[0x373] = 4, 1, 60
         ram[0xF360:0xF364] = bytes(4)
@@ -467,7 +482,7 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         initial = C.string_at(address, 0x2000)
         header = 0x260F00
         count = rom[header + 4]
-        assert 5 <= count <= 9 or 13 <= count <= 19
+        assert 5 <= count <= 9 or 13 <= count <= 22
         vram = core.retro_get_memory_data(3)
         for i in range(count):
             if i:
@@ -953,6 +968,21 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         tap(8, 360)
         assert ram[0x10] != 4, "Saved file was treated as a new name slot"
         core.retro_unload_game()
+
+        if expanded:
+            ram=boot()
+            address=core.retro_get_memory_data(0)
+            C.memmove(address,cosmetic_sram,8192)
+            advance(1160)
+            tap(3,85)
+            tap(9)
+            tap(10)
+            assert bytes(ram[0x11A50:0x11A5A])==bytes([21,7,7,7,4,4,5,4,4,4])
+            tap(0)
+            tap(8,360)
+            assert word(0x1CF0)==31
+            snapshot("appearance-reload")
+            core.retro_unload_game()
 
         # Seed the original six-word name representation for a legacy save.
         # This checks compatibility and the left-to-right run inside Persian.
