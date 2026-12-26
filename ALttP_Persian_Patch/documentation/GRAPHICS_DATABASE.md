@@ -1,6 +1,6 @@
 # RetroGameFA • Graphics database
 
-The [manifest](../ASSET_MANIFEST.json) contains 499 unique file hashes from 851 records including mirrors and generated patches. 351 distinct ZSPR files yield 350 unique sheet and palette combinations. Only 22 characters are installed. The [local gallery](gallery.html) filters the player catalog by name and author. Open the HTML from the downloaded project to see the palette strips.
+The [manifest](../ASSET_MANIFEST.json) contains 500 unique file hashes from 852 records including mirrors and generated patches. 351 distinct ZSPR files yield 350 unique sheet and palette combinations. Only 22 characters are installed. The [local gallery](gallery.html) filters the player catalog by name and author. Open the HTML from the downloaded project to see the palette strips.
 
 ## Appearance choices
 

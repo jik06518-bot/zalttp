@@ -6,13 +6,17 @@ from zlib import crc32
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.patch_builder.ultimate import USA, FULL, ULTIMATE, KEYS, checked, customize, EXPANSION
+from tools.patch_builder.ultimate import USA, FULL, V1, HOTFIX, ULTIMATE, KEYS, checked, customize, EXPANSION
 from tools.patch import apply
 from build import STOCK_AUDIO
 
 source = checked(Path(sys.argv[1]).read_bytes(), USA)
 full = checked(apply(source, (ROOT / "dist/ALttP_Persian_Full.bps").read_bytes()), FULL)
 game = checked(apply(full, EXPANSION.read_bytes()), ULTIMATE)
+if len(sys.argv) > 2:
+    previous = checked(Path(sys.argv[2]).read_bytes(), V1)
+    assert apply(previous, HOTFIX.read_bytes()) == game
+    print("Ultimate v1 hotfix matches the Full upgrade")
 for a, b in STOCK_AUDIO:
     assert game[a:b] == full[a:b] == source[a:b]
 for i in range(19):

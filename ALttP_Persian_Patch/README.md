@@ -1,6 +1,8 @@
-# RetroGameFA • Ultimate v1
+# RetroGameFA • Ultimate v1.1
 
-**[دانلود ارتقا برای رام فارسی کامل C6D36766](https://raw.githubusercontent.com/jik06518-bot/zalttp/main/ALttP_Persian_Patch/patches/combined/RetroGameFA-Ultimate-v1.bps)** · [نصب و راهنمای فارسی](documentation/README.md) · [گالری](documentation/GRAPHICS_DATABASE.md)
+گیر کردن بازی هنگام تبدیل به خرگوش در دنیای تاریک رفع شد. اگر **Ultimate v1** با شناسهٔ `B7A75263` داری، فقط [پچ اصلاحی مخصوص نسخهٔ ۱](https://raw.githubusercontent.com/jik06518-bot/zalttp/main/ALttP_Persian_Patch/patches/combined/RetroGameFA-v1-to-v1.1.bps) را نصب کن. خروجی درست `3D8243C0` است.
+
+**[دانلود ارتقا برای رام فارسی کامل C6D36766](https://raw.githubusercontent.com/jik06518-bot/zalttp/main/ALttP_Persian_Patch/patches/combined/RetroGameFA-Ultimate-v1.1.bps)** · [نصب و راهنمای فارسی](documentation/README.md) · [گالری](documentation/GRAPHICS_DATABASE.md)
 
 نسخهٔ جدید ۲۲ شخصیت و ۱۰ بخش در تب «ظاهر» دارد. در انتخاب فایل **X** سپس **L** را بزن. در بازی اول **Start** را بزن. اگر رام اصلی آمریکا داری، ابتدا پچ کامل قبلیِ زیر را اعمال کن.
 

@@ -1,3 +1,9 @@
+# RetroGameFA Ultimate v1.1
+
+* Fix a Dark World hang during bunny transformation. Keep the Moon Pearl requirement and all presentation settings.
+* Provide upgrades from Full C6D36766 and Ultimate B7A75263 to 3D8243C0. Regenerate all 67 optional presets for the fixed build.
+* Add regression fixtures for the mountain, the house area, the Magic Mirror and the post-Agahnim pyramid sequence.
+
 # RetroGameFA Ultimate v1
 
 * Upgrades Full C6D36766 to B7A75263 without increasing ROM size.

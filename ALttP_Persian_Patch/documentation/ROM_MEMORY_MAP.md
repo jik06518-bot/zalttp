@@ -1,4 +1,4 @@
-# Ultimate v1 memory map
+# Ultimate v1.1 memory map
 
 File positions are hexadecimal PC offsets without a copier header. CPU values use bank and address. The input is a 4 MiB FastROM LoROM with map byte 30, size byte 0C and 8 KiB battery SRAM. The expansion uses the same mapping and checksum scheme. No external chips or texture loaders are required.
 
@@ -34,3 +34,5 @@ The original dispatcher hook at 80:8056 enters only on the stable file list or a
 Skin DMA at 80:8A01 chooses one source bank. Existing player animation offsets and hitboxes stay in place. At 80:D2D7 and 80:D317 only the index into native 3bpp sheets 5E/5F changes. The stock decompressor expands into 7E:9000 and 7E:9300, then transfers through the normal game path. Sword offsets are 000/120 and shield offsets 660/6F0/900. The four sword levels thus give two distinct shapes. Only three shield shapes are available.
 
 Sword colors start at 9B:D630, shield at D648, shared HUD and item palettes at D660. 9B:EF36, EF51 and EF7D select the bank for existing color copies. 8E:D741 replaces a whole short copy loop, including its backward branch. 9B:F086 and F0AE select file-list colors. WRAM C300/C500 contain palette buffers, C6B2/C6B8 the active blade/guard colors, C6E2 armor. Player level bytes 7E:F359–F35B are read, never assigned by the appearance code. Auxiliary colors can affect multiple sprites and effects.
+
+The armor copy at 8E:D72E and 9B:EE0B returns X=$0200, Y=$FFFF after writing 15 colors. The glove lookup at 9B:EE29 preserves X. These registers are part of the caller contract even when the visible palette is correct.

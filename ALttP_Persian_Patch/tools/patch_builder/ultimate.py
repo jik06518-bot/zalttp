@@ -13,8 +13,10 @@ from tools import patch
 
 USA = "66871d66be19ad2c34c927d6b14cd8eb6fc3181965b6e517cb361f7316009cfb"
 FULL = "ad21add699f26ff48d469bd4223f0fcf1c5c9a54e2d9a0bf7bea37804f89bbab"
-ULTIMATE = "529e564ea55b24367a63536a966ff7feddd472155db68852d5cd87051d273ece"
-EXPANSION = ROOT / "patches/combined/RetroGameFA-Ultimate-v1.bps"
+V1 = "529e564ea55b24367a63536a966ff7feddd472155db68852d5cd87051d273ece"
+ULTIMATE = "fb9742090f5731e08e7fccd33fda3b4b80e1c93b78f1633ce32ab3dc40d854a1"
+EXPANSION = ROOT / "patches/combined/RetroGameFA-Ultimate-v1.1.bps"
+HOTFIX = ROOT / "patches/combined/RetroGameFA-v1-to-v1.1.bps"
 KEYS = "character sword shield clothing hud equipment world sprites menu effects".split()
 
 
@@ -74,12 +76,14 @@ def run():
     args = parser.parse_args()
     source = args.rom.read_bytes()
     if args.release:
-        encode(checked(source, FULL), checked(args.release.read_bytes(), ULTIMATE), args.output)
+        encode(checked(source, V1 if digest(source) == V1 else FULL), checked(args.release.read_bytes(), ULTIMATE), args.output)
         return
     base = source
     if digest(base) == USA:
         base = patch.apply(base, (ROOT / "dist/ALttP_Persian_Full.bps").read_bytes())
-    if digest(base) != ULTIMATE:
+    if digest(base) == V1:
+        base = patch.apply(checked(base, V1), HOTFIX.read_bytes())
+    elif digest(base) != ULTIMATE:
         base = patch.apply(checked(base, FULL), EXPANSION.read_bytes())
     checked(base, ULTIMATE)
     if args.profiles:

@@ -1,6 +1,8 @@
-# RetroGameFA • Ultimate v1
+# RetroGameFA • Ultimate v1.1
 
-[پچ ارتقا](https://raw.githubusercontent.com/jik06518-bot/zalttp/main/ALttP_Persian_Patch/patches/combined/RetroGameFA-Ultimate-v1.bps) · [تصاویر و فهرست گزینه‌ها](GRAPHICS_DATABASE.md) · [گزارش آزمون](TEST_RESULTS.md)
+گیر کردن بازی هنگام تبدیل به خرگوش در دنیای تاریک رفع شد. اگر **Ultimate v1** با شناسهٔ `B7A75263` داری، فقط [پچ اصلاحی مخصوص نسخهٔ ۱](https://raw.githubusercontent.com/jik06518-bot/zalttp/main/ALttP_Persian_Patch/patches/combined/RetroGameFA-v1-to-v1.1.bps) را نصب کن. خروجی درست `3D8243C0` است.
+
+[پچ ارتقا](https://raw.githubusercontent.com/jik06518-bot/zalttp/main/ALttP_Persian_Patch/patches/combined/RetroGameFA-Ultimate-v1.1.bps) · [تصاویر و فهرست گزینه‌ها](GRAPHICS_DATABASE.md) · [گزارش آزمون](TEST_RESULTS.md)
 
 | صفحهٔ شخصیت | شمشیر | سپر |
 |---|---|---|
@@ -14,7 +16,7 @@
 
 ۲. اگر رام فارسی کامل قبلی با CRC32 برابر `C6D36766` داری، مستقیماً به گام ۳ برو. اگر رام اصلی آمریکای بدون هدر با CRC32 برابر `777AAC2F` داری، ابتدا [پچ کامل قبلی](https://raw.githubusercontent.com/jik06518-bot/zalttp/a83ff8d6783efcab2ec1df84ddeea011239c0a00/ALttP_Persian_Patch/dist/ALttP_Persian_Full.bps) را با Floating IPS نصب کن.
 
-۳. پچ ارتقا را روی خروجی فارسی گام ۲ بزن. خروجی ۴٬۱۹۴٬۳۰۴ بایت و CRC32 آن `B7A75263` است. اگر پچ یک‌مرحله‌ای خصوصی آمریکا را داری تنها همان را روی رام تمیز بزن. هر دو مسیر به یک فایل یکسان می‌رسند. برای این نسخه به نصب جداگانهٔ Redux نیازی نیست.
+۳. پچ ارتقا را روی خروجی فارسی گام ۲ بزن. خروجی ۴٬۱۹۴٬۳۰۴ بایت و CRC32 آن `3D8243C0` است. اگر پچ یک‌مرحله‌ای خصوصی آمریکا را داری تنها همان را روی رام تمیز بزن. هر دو مسیر به یک فایل یکسان می‌رسند. برای این نسخه به نصب جداگانهٔ Redux نیازی نیست.
 
 ۴. بازی را از شروع اجرا کن. ذخیرهٔ عادی را از منوی خود بازی بخوان. وضعیت فوری شبیه‌ساز از نسخهٔ قبلی ممکن است تنظیمات و حافظهٔ ویدیو را بازنویسی کند.
 

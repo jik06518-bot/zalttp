@@ -284,6 +284,90 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
         assert bytes(ram[0xC6E2:0xC700]) == rom[start:start + 30], "Map used tunic colors for bunny"
         assert core.retro_unserialize(state, len(state))
 
+    def verify_dark_world():
+        """Enter the real warp and cutscene handlers from controlled overworld states."""
+        outer = save_state()
+        advance(75)
+        outside = save_state()
+        addr = core.retro_get_memory_data(0)
+        backup = C.string_at(addr, 8192)
+
+        def put(a, v):
+            ram[a:a+2] = v.to_bytes(2, "little")
+
+        def transition(area, pearl, skin=0):
+            assert core.retro_unserialize(outside, len(outside))
+            C.memmove(addr + 0x1FE0, bytes([skin, 0xA5]), 2)
+            C.memmove(addr + 0x1FE6, bytes([skin % 8]), 1)
+            ram[0xF357], ram[0xF3C5], ram[0xF353] = pearl, 2, 2
+            ram[0x303] = ram[0x202] = 20  # Mirror on Y
+            ram[0xF359:0xF35C] = bytes([2, 2, 1])
+            ram[0xF354] = 2
+            if area == 0x1B:
+                # After the first Agahnim fight. The pyramid dialogue has two branches.
+                put(0xA0, 0x20)
+                ram[0xF3C5], ram[0xF3CA], ram[0x10C] = 3, 64, 8
+                ram[0x10], ram[0x11], ram[0xB0], ram[0x2E4], ram[0x1B] = 21, 0, 0, 1, 1
+                seen = set()
+                for frame in range(8000):
+                    if ram[0x11] in (7, 8):
+                        seen.add(ram[0x11])
+                    advance(1, 0 if frame % 16 == 0 and ram[0x11] in (7, 8) else None)
+                    if ram[0x10] == 9:
+                        break
+                assert seen == ({7} if pearl else {7, 8}), seen
+            else:
+                if area == 3:
+                    # Death Mountain screen, camera, position and map scroll offsets.
+                    for a in (0x8A, 0x40A):
+                        put(a, 3)
+                    for a in (0xE8, 0xE6, 0x122, 0x124):
+                        put(a, 0x102)
+                    for a in (0xE2, 0xE0, 0x11E, 0x120):
+                        put(a, 0x6F2)
+                    for a, v in ((0x20, 0x150), (0x22, 0x778), (0x84, 0x81E), (0x88, 8),
+                                 (0x86, 7), (0x618, 0x163), (0x61A, 0x161),
+                                 (0x61C, 0x778), (0x61E, 0x776)):
+                        put(a, v)
+                else:
+                    put(0x20, 0xB26)  # South of the house
+                ram[0x11], ram[0x2DB], ram[0xB0] = 35, 1, 0
+                ram[0x27], ram[0x28], ram[0x5D], ram[0x7B] = 0, 0, 20, 0
+                advance(320)
+            advance(20)
+
+            def status():
+                return tuple(ram[i] for i in (0x10, 0x11, 0x8A, 0xF3CA, 0x5D, 0x56, 0x2E0))
+
+            assert status() == (9, 0, area | 64, 64, 0 if pearl else 23, 1-pearl, 1-pearl), (
+                "Dark World", area, pearl, skin, status())
+            if not pearl:
+                start = 0x261000 + skin * 128 + 90
+                assert bytes(ram[0xC6E2:0xC700]) == rom[start:start+30], ("bunny", area, skin)
+            if area == 0x1B:
+                y = word(0x20)
+                advance(100, 5)
+                advance(60)  # Wait out the native post-warp invincibility blink.
+                assert word(0x20) > y and not ram[0x31F], ("Pyramid control", status())
+            if not skin:
+                snapshot(f"dark-{area:02x}-{pearl}")
+            if area != 0x1B:
+                ram[0x303] = 20
+                tap(1, 3)
+                assert ram[0x11] == 35, ("Mirror", status())
+                advance(350)
+                assert status() == (9, 0, area, 0, 0, 0, 0), ("Light World", area, skin, status())
+
+        for area in (3, 0x2C, 0x1B):
+            for pearl in (0, 1):
+                transition(area, pearl)
+        if graphics:
+            for skin in range(1, rom[0x260F04]):
+                transition(3, 0, skin)
+        assert core.retro_unserialize(outer, len(outer))
+        C.memmove(addr, backup, len(backup))
+        print("Dark World, bunny, Mirror and pyramid dialogue transitions passed.")
+
     def verify_early_start():
         for _ in range(1100):
             advance(1)
@@ -799,6 +883,7 @@ def run_smoke(core_path, rom_path, output, graphics=False, startup_pcm=False):
             advance(1, 5)  # Down
         assert ram[0x10] == 9, (word(0x20), word(0x22))
         if expanded:
+            verify_dark_world()
             verify_appearance(True)
         if graphics:
             if redux:

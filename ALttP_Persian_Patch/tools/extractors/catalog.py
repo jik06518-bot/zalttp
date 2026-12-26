@@ -242,7 +242,7 @@ for path in sorted((ROOT / "patches").rglob("*.bps")):
         integration="Published",
         conversion="Apply BPS once",
     )
-    if path.parent.name == "modular":
+    if path.parent.parent.name == "modular":
         key, n = path.stem.rsplit("-", 1)
         k = ["character"] + [v[0] for v in CATEGORIES]
         index = k.index(key)
@@ -254,7 +254,7 @@ for path in sorted((ROOT / "patches").rglob("*.bps")):
     else:
         item["preview"] = "assets/previews/appearance-1.png"
 conflicts["expansion"] = dict(
-    filename="RetroGameFA-Ultimate-v1.bps", source_crc="C6D36766", ranges=ranges(full, ultimate)
+    filename="RetroGameFA-Ultimate-v1.1.bps", source_crc="C6D36766", ranges=ranges(full, ultimate)
 )
 (ROOT / "documentation/ranges.json.gz").write_bytes(
     gzip.compress((json.dumps(conflicts, separators=(",", ":")) + "\n").encode(), mtime=0)
@@ -332,7 +332,7 @@ for i, name in enumerate(labels):
             address=[hex(addr), hex(color)],
             source=source["source"] if source else "Inherited user-supplied Full",
             direct=source["direct"] if source else None,
-            compatibility="Ultimate v1",
+            compatibility="Ultimate v1.1",
             integration="In game",
             preview=f"assets/previews/skin-{i}.png",
             conversion="Bank select and 128-byte palette stride",
