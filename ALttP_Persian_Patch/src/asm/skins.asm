@@ -93,12 +93,20 @@ GameArmor:
     cpy.w #30
     bcc .loop
     plb
+    ; Match the original 15-color copy starting at CGRAM byte $01E2.
+    ; $88:D3F6 returns to the ancilla loop at $88:8338 with 8-bit X.
+    ; It must see X=0, not the low byte of a costume table pointer.
+    ldx.w #$0200
+    ldy.w #$FFFF
     rtl
 
 GameGloves:
+    ; The displaced LDA long,X leaves the index untouched.
+    phx
     txa
     jsr SkinOffset
     lda.l !skinColors+120,x
+    plx
     rtl
 
 ; Native file palette routine has already saved the destination X.
