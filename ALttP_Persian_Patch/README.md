@@ -1,3 +1,11 @@
+# RetroGameFA • Ultimate v1
+
+**[دانلود ارتقا برای رام فارسی کامل C6D36766](https://raw.githubusercontent.com/jik06518-bot/zalttp/main/ALttP_Persian_Patch/patches/combined/RetroGameFA-Ultimate-v1.bps)** · [نصب و راهنمای فارسی](documentation/README.md) · [گالری](documentation/GRAPHICS_DATABASE.md)
+
+نسخهٔ جدید ۲۲ شخصیت و ۱۰ بخش در تب «ظاهر» دارد. در انتخاب فایل **X** سپس **L** را بزن. در بازی اول **Start** را بزن. اگر رام اصلی آمریکا داری، ابتدا پچ کامل قبلیِ زیر را اعمال کن.
+
+## نسخهٔ پایه برای نصب ارتقا
+
 # پیش‌نمایش فارسی افسانهٔ زلدا برای SNES
 
 **[دانلود پچ کامل فارسی Redux با ۱۹ ظاهر](https://raw.githubusercontent.com/jik06518-bot/zalttp/main/ALttP_Persian_Patch/dist/ALttP_Persian_Full.bps)** · [راهنمای نصب و تصاویر شبیه‌ساز](docs/full-fa.md)

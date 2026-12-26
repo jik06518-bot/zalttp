@@ -1,0 +1,46 @@
+{
+  "ALttPNG": [
+    "https://github.com/spannerisms/ALttPNG",
+    "a9db5d8ec9b68cae17b6f5bf8ab63a0b18b3d740"
+  ],
+  "SpriteSomething": [
+    "https://github.com/Artheau/SpriteSomething",
+    "f3428d26c4299ed1f7f4e648de69d0e8d05f746a"
+  ],
+  "SpriteSomething-collections": [
+    "https://github.com/miketrethewey/SpriteSomething-collections",
+    "ff7bcdc46e1f5073baecfb837057fb7dcccd49c3"
+  ],
+  "ZSpriteTools": [
+    "https://github.com/sosuke3/ZSpriteTools",
+    "8b6621da7fa309299acfee05f981b2850535ba63"
+  ],
+  "alttp_vt_randomizer": [
+    "https://github.com/sporchia/alttp_vt_randomizer",
+    "219fcafd029dab597b8db400efafd8f56f8b4edb"
+  ],
+  "alttpj-library": [
+    "https://github.com/alttpj/alttpj-library",
+    "84e1cb4596d60f2569ccb2cf56d9e5cef67835ee"
+  ],
+  "alttpr-collection": [
+    "https://github.com/miketrethewey/alttpr-collection",
+    "f15a520a4c05cd4588581f0e033aaab77ef19324"
+  ],
+  "sprites-gfx": [
+    "https://github.com/snesrev/sprites-gfx",
+    "514145aa40d087ae265b3a4380345649e7ff3f44"
+  ],
+  "zelda3-palette-randomizer": [
+    "https://github.com/bonimy/zelda3-palette-randomizer",
+    "4dc107a8212421bd805d502c8e47d0c43f45f02c"
+  ],
+  "zalttp-redux": [
+    "https://github.com/ShadowOne333/A-Link-to-the-Past-Redux",
+    "10d39d9f4454bb0d45a8ae720955f424d9f0c7ca"
+  ],
+  "zalttp-zelda3": [
+    "https://github.com/snesrev/zelda3",
+    "45a149d8b4bb8098f53d1009f76e76e7d8b79bbf"
+  ]
+}

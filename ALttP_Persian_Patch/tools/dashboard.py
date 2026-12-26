@@ -222,12 +222,14 @@ def portrait(sheet):
 
 
 def appearance_footer(page):
-    page.area(8,184,240,40,1)
-    page.footer([("A","ثبت"),("Y","پیش‌فرض"),("B","لغو")])
-    page.draw.line((12,193,243,193), fill=0)
-    page.text("بالا و پایین برای تغییر بخش",8,182,240,16,12,2)
+    page.area(8, 184, 240, 40, 1)
+    page.footer([("A", "ثبت"), ("Y", "پیش‌فرض"), ("B", "لغو")])
+    page.draw.line((12, 193, 243, 193), fill=0)
+    page.text("بالا و پایین برای تغییر بخش", 8, 182, 240, 16, 12, 2)
+
 
 PORTRAIT_GROUPS = [(5, 11, 12), (5, 2, 6), (5, 2, 4), (5, 1, 4), (5, 7, 14), (5, 10, 12)]
+
 
 def skin(font, skins, i):
     page = Page(font, 2)
@@ -247,10 +249,7 @@ def skin(font, skins, i):
     for inactive in (0, 1, 3):
         page.area(176 - 48 * inactive, 8, 48, 24, 0)
         page.text(TABS[inactive], 178 - 48 * inactive, 10, 44, 17, 14, 3)
-    page.ramps[2:] = [
-        tuple(rgb[n] for n in group)
-        for group in PORTRAIT_GROUPS
-    ]
+    page.ramps[2:] = [tuple(rgb[n] for n in group) for group in PORTRAIT_GROUPS]
     for j in range(12):
         for k in range(8):
             cells = [avatar.getpixel((8 * k + x, 8 * j + y)) for y in (0, 4) for x in (0, 4)]
@@ -318,48 +317,52 @@ def dashboard(target, font, skins, scratch):
         target[off : off + 8192] = b"".join(atlas).ljust(6144, b"\0") + data
         palettes.extend(page.palette())
     from tools.appearance import cards, AMOUNTS, THEMES
+
     if any(target[0x390000:]):
         raise ValueError("Appearance pages overlap existing data")
-    filegear=bytearray()
-    for bank in [0x1b,*range(0xd8,0xdf)]:
-        base=(bank&127)*32768+0x5630
-        if bank>=0xdd: base=0x2c1000+(bank-0xdd)*64
-        filegear.extend(target[base:base+48]+bytes(16))
-    (scratch/"filegear.bin").write_bytes(filegear)
-    themes=bytearray()
+    filegear = bytearray()
+    for bank in [0x1B, *range(0xD8, 0xDF)]:
+        base = (bank & 127) * 32768 + 0x5630
+        if bank >= 0xDD:
+            base = 0x2C1000 + (bank - 0xDD) * 64
+        filegear.extend(target[base : base + 48] + bytes(16))
+    (scratch / "filegear.bin").write_bytes(filegear)
+    themes = bytearray()
     for back, panel, accent in THEMES:
-        for src in (cheats(font,0,0),guide(font)):
-            src.ramps[0]=(panel,src.ramps[0][1],src.ramps[0][2])
-            src.ramps[1]=(panel,accent,src.ramps[1][2])
-            themes.extend(pack_words([color(c) for ramp in src.ramps for c in (back,*ramp)]))
-    (scratch/"themes.bin").write_bytes(themes)
+        for src in (cheats(font, 0, 0), guide(font)):
+            src.ramps[0] = (panel, src.ramps[0][1], src.ramps[0][2])
+            src.ramps[1] = (panel, accent, src.ramps[1][2])
+            themes.extend(pack_words([color(c) for ramp in src.ramps for c in (back, *ramp)]))
+    (scratch / "themes.bin").write_bytes(themes)
     # Use the same per-skin ramp indices as the portrait, replacing colors
     # only. Never upload another sheet while browsing costumes.
     for mode in range(8):
-        for k,(_,_,colors) in enumerate(skins):
-            p=0x263000+(mode-1)*0xb00+k*128
-            actual=target[p:p+30] if mode else colors[:30]
-            values=[0]+list(struct.unpack_from("<15H",actual))
-            palette=bytearray(palettes[(k+2)*64:(k+3)*64])
-            for i,group in enumerate(PORTRAIT_GROUPS):
-                struct.pack_into("<3H",palette,18+i*8,*(values[n] for n in group))
-            start=0x2c8000+mode*2048+k*64
-            target[start:start+64]=palette
+        for k, (_, _, colors) in enumerate(skins):
+            p = 0x263000 + (mode - 1) * 0xB00 + k * 128
+            actual = target[p : p + 30] if mode else colors[:30]
+            values = [0] + list(struct.unpack_from("<15H", actual))
+            palette = bytearray(palettes[(k + 2) * 64 : (k + 3) * 64])
+            for i, group in enumerate(PORTRAIT_GROUPS):
+                struct.pack_into("<3H", palette, 18 + i * 8, *(values[n] for n in group))
+            start = 0x2C8000 + mode * 2048 + k * 64
+            target[start : start + 64] = palette
 
-    palettes=palettes.ljust(68*64,b"\0")
-    for i,page in enumerate(cards(font)):
+    palettes = palettes.ljust(68 * 64, b"\0")
+    for i, page in enumerate(cards(font)):
         appearance_footer(page)
-        for t in (0,1,3):
-            page.area(176-48*t,8,48,24,0)
-            page.text(TABS[t],178-48*t,10,44,17,14,3)
-        atlas=dict(static)
-        data=page.encode(atlas)
-        if len(atlas)>288 or i>=56:
+        for t in (0, 1, 3):
+            page.area(176 - 48 * t, 8, 48, 24, 0)
+            page.text(TABS[t], 178 - 48 * t, 10, 44, 17, 14, 3)
+        atlas = dict(static)
+        data = page.encode(atlas)
+        if len(atlas) > 288 or i >= 56:
             raise ValueError(f"Card {i} exceeds budget {len(atlas)}")
-        off=0x390000+i*8192
-        target[off:off+8192]=b"".join(atlas).ljust(6144,b"\0")+data
+        off = 0x390000 + i * 8192
+        target[off : off + 8192] = b"".join(atlas).ljust(6144, b"\0") + data
         palettes.extend(page.palette())
-    (scratch/"categories.bin").write_bytes(bytes([len(skins),*AMOUNTS,2]+[68+sum(AMOUNTS[:i]) for i in range(9)]))
+    (scratch / "categories.bin").write_bytes(
+        bytes([len(skins), *AMOUNTS, 2] + [68 + sum(AMOUNTS[:i]) for i in range(9)])
+    )
     (scratch / "dashboard_pal.bin").write_bytes(palettes)
 
 
